@@ -39,6 +39,10 @@ path = "src/bin/lmsg.rs"
 name = "lattach"
 path = "src/bin/lattach.rs"
 
+[[bin]]
+name = "lflags"
+path = "src/bin/lflags.rs"
+
 [dependencies]
 lexopt = "0.3"
 serde_json = { version = "1", default-features = false, features = ["std"] }
