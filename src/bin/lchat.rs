@@ -7,6 +7,7 @@ use lexopt::prelude::*;
 use llmutils::config::{
     ConfigError, EXIT_OK, EXIT_USAGE, env_non_empty, resolve_base_url, resolve_optional_api_key,
 };
+use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
 use llmutils::openresponses::{CompiledRequest, RequestOverrides, compile_request};
 use llmutils::request::{ChatProtocol, ChatRequest, build_chat_body};
@@ -18,6 +19,7 @@ Send a prompt (stdin and/or args) to an LLM provider and write the raw response 
 
 Options:
   -p, --provider <PROTOCOL>    openai-chat | openai-responses | anthropic [env: LCHAT_PROVIDER]
+  -K, --flags <FILE>           Load flags from file [env: LCHAT_FLAGS]
   -m, --model <MODEL>          Model ID [env: LCHAT_MODEL]
       --base-url <URL>         API base URL [env: LCHAT_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL]
       --api-key-env <VAR>      Env var containing API key
@@ -149,7 +151,8 @@ fn resolve_system(inline: Option<String>, file: Option<&Path>) -> Result<Option<
 }
 
 fn parse_args() -> Result<Action, (u8, String)> {
-    let mut parser = lexopt::Parser::from_env();
+    let expanded = expand_env_args().map_err(cfg_err)?;
+    let mut parser = lexopt::Parser::from_iter(expanded);
     let mut args = Args::default();
     loop {
         match parse_next_arg(&mut parser, &mut args)? {

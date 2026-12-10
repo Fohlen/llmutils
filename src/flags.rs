@@ -29,8 +29,12 @@ pub fn parse_flags_str(content: &str) -> Vec<String> {
 }
 
 pub fn expand_env_args() -> Result<Vec<String>, ConfigError> {
-    let raw: Vec<String> = std::env::args().skip(1).collect();
-    expand_cli_args(&raw, env_non_empty("LCHAT_FLAGS").map(PathBuf::from))
+    let mut iter = std::env::args();
+    let bin = iter.next().unwrap_or_default();
+    let raw: Vec<String> = iter.collect();
+    let mut expanded = expand_cli_args(&raw, env_non_empty("LCHAT_FLAGS").map(PathBuf::from))?;
+    expanded.insert(0, bin);
+    Ok(expanded)
 }
 
 pub fn expand_cli_args(raw: &[String], env_file: Option<PathBuf>) -> Result<Vec<String>, ConfigError> {
