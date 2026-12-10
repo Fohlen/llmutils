@@ -1,0 +1,6 @@
+{
+  "id": "msg_tc1",
+  "content": [
+    { "type": "tool_use", "id": "call_1", "name": "get_weather", "input": { "city": "Berlin" } }
+  ]
+}
