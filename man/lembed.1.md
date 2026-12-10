@@ -2,7 +2,7 @@
 
 # NAME
 
-lembed - generate vector embeddings via an OpenAI-compatible /embeddings endpoint
+lembed - generate vector embeddings via an OpenAI or Gemini embeddings endpoint
 
 # SYNOPSIS
 
@@ -19,11 +19,14 @@ stdout.
 **-K**, **--flags** *FILE*
 :   Load flags from a flags file (env: **LLMUTILS_FLAGS**).
 
+**-p**, **--provider** *openai|gemini*
+:   Provider protocol (default: **openai**, env: **LEMBED_PROVIDER**, **LLMUTILS_PROVIDER**).
+
 **-m**, **--model** *MODEL*
 :   Embedding model ID (env: **LEMBED_MODEL**, **LLMUTILS_MODEL**).
 
 **--base-url** *URL*
-:   API base URL (env: **LLMUTILS_BASE_URL**, **OPENAI_BASE_URL**).
+:   API base URL (env: **LLMUTILS_BASE_URL**, **OPENAI_BASE_URL**, **GEMINI_BASE_URL**).
 
 **--api-key-env** *VAR*, **--api-key-file** *PATH*
 :   Read API key from the named env var or file (env: **LLMUTILS_API_KEY_FILE**).

@@ -11,8 +11,8 @@ lchat - send a prompt or Open Responses request to an LLM provider
 # DESCRIPTION
 
 **lchat** sends a prompt (from stdin and/or positional arguments) or an Open
-Responses JSON request (**--request**) to an OpenAI Chat, OpenAI Responses, or
-Anthropic Messages endpoint and writes the raw response (SSE or JSON) to stdout.
+Responses JSON request (**--request**) to an OpenAI Chat, OpenAI Responses,
+Anthropic Messages, or Google Gemini endpoint and writes the raw response (SSE or JSON) to stdout.
 
 # OPTIONS
 
@@ -20,13 +20,13 @@ Anthropic Messages endpoint and writes the raw response (SSE or JSON) to stdout.
 :   Load flags from a flags file (env: **LLMUTILS_FLAGS**).
 
 **-p**, **--provider** *PROTOCOL*
-:   **openai-chat**, **openai-responses**, or **anthropic** (env: **LLMUTILS_PROVIDER**).
+:   **openai-chat**, **openai-responses**, **anthropic**, or **gemini** (env: **LLMUTILS_PROVIDER**).
 
 **-m**, **--model** *MODEL*
 :   Model ID (env: **LLMUTILS_MODEL**).
 
 **--base-url** *URL*
-:   API base URL (env: **LLMUTILS_BASE_URL**, **OPENAI_BASE_URL**, **ANTHROPIC_BASE_URL**).
+:   API base URL (env: **LLMUTILS_BASE_URL**, **OPENAI_BASE_URL**, **ANTHROPIC_BASE_URL**, **GEMINI_BASE_URL**).
 
 **--api-key-env** *VAR*, **--api-key-file** *PATH*
 :   Read API key from the named env var or file (env: **LLMUTILS_API_KEY_FILE**).

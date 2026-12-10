@@ -11,7 +11,7 @@ lthink - extract reasoning/thinking traces from raw LLM JSON or SSE output
 # DESCRIPTION
 
 **lthink** reads raw LLM response output (JSON or SSE) from stdin (OpenAI Chat,
-OpenAI Responses, or Anthropic) and streams reasoning or thinking traces to
+OpenAI Responses, Anthropic, or Gemini) and streams reasoning or thinking traces to
 stdout.
 
 # OPTIONS

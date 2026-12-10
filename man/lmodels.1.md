@@ -2,7 +2,7 @@
 
 # NAME
 
-lmodels - list available models from an OpenAI or Anthropic /models endpoint
+lmodels - list available models from an OpenAI, Anthropic, or Gemini /models endpoint
 
 # SYNOPSIS
 
@@ -19,7 +19,7 @@ response untouched so it can be piped into **lflags**(1) or **jq**(1).
 **-K**, **--flags** *FILE*
 :   Load flags from a curl-style flags file.
 
-**-p**, **--provider** *openai|anthropic*
+**-p**, **--provider** *openai|anthropic|gemini*
 :   Provider protocol (default: **openai**).
 
 **--base-url** *URL*
@@ -63,10 +63,10 @@ response untouched so it can be piped into **lflags**(1) or **jq**(1).
 **LLMUTILS_PROVIDER**
 :   Default provider (**openai** or **anthropic**).
 
-**LLMUTILS_BASE_URL**, **OPENAI_BASE_URL**, **ANTHROPIC_BASE_URL**
+**LLMUTILS_BASE_URL**, **OPENAI_BASE_URL**, **ANTHROPIC_BASE_URL**, **GEMINI_BASE_URL**
 :   API base URL fallback chain.
 
-**OPENAI_API_KEY**, **ANTHROPIC_API_KEY**, **LLMUTILS_API_KEY_FILE**
+**OPENAI_API_KEY**, **ANTHROPIC_API_KEY**, **GEMINI_API_KEY**, **LLMUTILS_API_KEY_FILE**
 :   API key lookup.
 
 **LLMUTILS_TIMEOUT**, **LLMUTILS_RETRIES**

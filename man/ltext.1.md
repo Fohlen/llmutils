@@ -11,7 +11,7 @@ ltext - extract assistant text from raw LLM JSON or SSE output
 # DESCRIPTION
 
 **ltext** reads raw LLM response output (JSON or SSE) from stdin (OpenAI Chat,
-OpenAI Responses, or Anthropic) and streams the assistant text to stdout.
+OpenAI Responses, Anthropic, or Gemini) and streams the assistant text to stdout.
 
 # OPTIONS
 
