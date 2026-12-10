@@ -1,0 +1,8 @@
+2026-12-10T09:14:01Z INFO  payments-api listening on :8080
+2026-12-10T09:14:12Z WARN  payments-api db pool utilization at 92% (46/50 active)
+2026-12-10T09:14:15Z ERROR payments-api checkout failed: sqlx::Error::PoolTimedOut after 5000ms
+2026-12-10T09:14:15Z ERROR payments-api checkout failed: sqlx::Error::PoolTimedOut after 5000ms
+2026-12-10T09:14:16Z WARN  payments-api retry storm detected: 312 queued requests
+2026-12-10T09:14:18Z ERROR payments-api HTTP 503 returned to gateway (upstream_timeout=5s)
+2026-12-10T09:14:20Z ERROR payments-api deadlocked transaction on table `ledger_entries` (pid=4821)
+2026-12-10T09:14:22Z CRIT  payments-api readiness probe failed 3/3 times; pod evicted

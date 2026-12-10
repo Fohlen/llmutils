@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "vendor": { "type": "string" },
+    "invoice_number": { "type": "string" },
+    "total_eur": { "type": "number" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "description": { "type": "string" },
+          "qty": { "type": "integer" },
+          "unit_price_eur": { "type": "number" }
+        },
+        "required": ["description", "qty", "unit_price_eur"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["vendor", "invoice_number", "total_eur", "items"],
+  "additionalProperties": false
+}

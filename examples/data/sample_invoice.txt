@@ -1,0 +1,10 @@
+INVOICE #INV-2026-0412
+Vendor: Nordlicht Hardware GmbH, Hamburg
+Date: 2026-12-08
+
+Items:
+- 2x Mechanical Keyboard (ISO-DE) @ 149.50 EUR
+- 4x USB-C Braided Cable 2m @ 12.00 EUR
+- 1x 4K USB-C Dock @ 189.00 EUR
+
+Total Due: 536.00 EUR
