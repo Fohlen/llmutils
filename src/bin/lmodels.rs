@@ -4,8 +4,8 @@ use std::process::ExitCode;
 
 use lexopt::prelude::*;
 use llmutils::config::{
-    ConfigError, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, Provider, env_non_empty, resolve_api_key,
-    resolve_base_url,
+    ConfigError, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, Provider, env_non_empty, resolve_base_url,
+    resolve_optional_api_key,
 };
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
 use llmutils::models::extract_model_ids;
@@ -78,9 +78,9 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
     let provider = Provider::parse(&provider_str).map_err(cfg_err)?;
     let base_url = resolve_base_url(provider, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
     let key_file = args.api_key_file.or_else(|| env_non_empty("LCHAT_API_KEY_FILE").map(PathBuf::from));
-    let api_key = resolve_api_key(provider, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
+    let api_key = resolve_optional_api_key(provider, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = format!("{base_url}/models");
-    let headers = provider_headers(provider, &api_key);
+    let headers = provider_headers(provider, api_key.as_deref());
     if args.dry_run {
         eprint!("{}", format_dry_run("GET", &url, &headers, None));
         return Ok(());

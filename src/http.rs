@@ -98,13 +98,19 @@ enum AttemptErr {
     Fatal(HttpError),
 }
 
-pub fn provider_headers(provider: Provider, api_key: &str) -> Vec<(&'static str, String)> {
+pub fn provider_headers(provider: Provider, api_key: Option<&str>) -> Vec<(&'static str, String)> {
     match provider {
-        Provider::OpenAi => vec![("Authorization", format!("Bearer {api_key}"))],
-        Provider::Anthropic => vec![
-            ("x-api-key", api_key.to_owned()),
-            ("anthropic-version", ANTHROPIC_VERSION.to_owned()),
-        ],
+        Provider::OpenAi => api_key
+            .map(|k| vec![("Authorization", format!("Bearer {k}"))])
+            .unwrap_or_default(),
+        Provider::Anthropic => {
+            let mut headers = Vec::with_capacity(2);
+            if let Some(k) = api_key {
+                headers.push(("x-api-key", k.to_owned()));
+            }
+            headers.push(("anthropic-version", ANTHROPIC_VERSION.to_owned()));
+            headers
+        }
     }
 }
 
@@ -173,7 +179,7 @@ mod tests {
 
     #[test]
     fn redacts_secret_headers_in_dry_run() {
-        let headers = provider_headers(Provider::Anthropic, "sk-ant-secret");
+        let headers = provider_headers(Provider::Anthropic, Some("sk-ant-secret"));
         let out = format_dry_run("GET", "https://api.anthropic.com/v1/models", &headers, None);
         assert!(out.contains("x-api-key: [REDACTED]"));
         assert!(!out.contains("sk-ant-secret"));

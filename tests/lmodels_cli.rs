@@ -115,10 +115,18 @@ fn fails_fast_on_401_and_redacts_dry_run() {
 }
 
 #[test]
-fn exits_with_usage_and_auth_codes() {
-    let missing_key = lmodels_cmd().output().unwrap();
-    assert_eq!(missing_key.status.code(), Some(3));
+fn exits_with_usage_and_auth_codes_and_allows_public_models() {
+    let missing_explicit = lmodels_cmd().args(["--api-key-env", "MISSING_KEY"]).output().unwrap();
+    assert_eq!(missing_explicit.status.code(), Some(3));
 
     let bad_flag = lmodels_cmd().arg("--nope").output().unwrap();
     assert_eq!(bad_flag.status.code(), Some(2));
+
+    let body = r#"{"data":[{"id":"public-model"}]}"#;
+    let resp = Box::leak(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()).into_boxed_str());
+    let (base_url, handle) = spawn_mock_server(vec![resp]);
+    let ok = lmodels_cmd().args(["--base-url", &base_url]).output().unwrap();
+    assert_eq!(ok.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&ok.stdout), "public-model\n");
+    assert!(!handle.join().unwrap()[0].to_ascii_lowercase().contains("authorization:"));
 }

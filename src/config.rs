@@ -142,6 +142,27 @@ fn is_loopback_host(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "[::1]"
 }
 
+pub fn resolve_optional_api_key<F>(
+    provider: Provider,
+    key_env: Option<&str>,
+    key_file: Option<&Path>,
+    lookup_env: F,
+) -> Result<Option<String>, ConfigError>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    if let Some(path) = key_file {
+        return read_key_file(path).map(Some);
+    }
+    if let Some(var) = key_env {
+        return lookup_env(var)
+            .map(Some)
+            .ok_or_else(|| ConfigError::auth(format!("API key env var '{var}' is not set or empty")));
+    }
+    let fallback = provider.default_api_key_env();
+    Ok(lookup_env("LCHAT_API_KEY").or_else(|| lookup_env(fallback)))
+}
+
 pub fn resolve_api_key<F>(
     provider: Provider,
     key_env: Option<&str>,
@@ -151,22 +172,12 @@ pub fn resolve_api_key<F>(
 where
     F: Fn(&str) -> Option<String>,
 {
-    if let Some(path) = key_file {
-        return read_key_file(path);
-    }
-    if let Some(var) = key_env {
-        return lookup_env(var).ok_or_else(|| {
-            ConfigError::auth(format!("API key env var '{var}' is not set or empty"))
-        });
-    }
     let fallback = provider.default_api_key_env();
-    lookup_env("LCHAT_API_KEY")
-        .or_else(|| lookup_env(fallback))
-        .ok_or_else(|| {
-            ConfigError::auth(format!(
-                "missing API key: set LCHAT_API_KEY or {fallback}, or pass --api-key-file"
-            ))
-        })
+    resolve_optional_api_key(provider, key_env, key_file, lookup_env)?.ok_or_else(|| {
+        ConfigError::auth(format!(
+            "missing API key: set LCHAT_API_KEY or {fallback}, or pass --api-key-file"
+        ))
+    })
 }
 
 fn read_key_file(path: &Path) -> Result<String, ConfigError> {
