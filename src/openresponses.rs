@@ -176,7 +176,7 @@ fn compile_openai_chat(
     if let Some(sys) = system {
         messages.push(json!({"role": "system", "content": sys}));
     }
-    messages.extend(input_to_messages(src.get("input"))?);
+    messages.extend(input_to_messages(src.get("input"), ChatProtocol::OpenAiChat)?);
     let mut out = Map::new();
     out.insert("model".into(), json!(model));
     out.insert("messages".into(), Value::Array(messages));
@@ -209,7 +209,7 @@ fn compile_anthropic(
     model: &str,
     ov: &RequestOverrides,
 ) -> Result<CompiledRequest, ConfigError> {
-    let messages = input_to_messages(src.get("input"))?;
+    let messages = input_to_messages(src.get("input"), ChatProtocol::Anthropic)?;
     let max_tokens = ov.max_tokens.or_else(|| u32_field(src, "max_output_tokens")).unwrap_or(DEFAULT_ANTHROPIC_MAX_TOKENS);
     let mut out = Map::new();
     out.insert("model".into(), json!(model));
@@ -235,28 +235,79 @@ fn compile_anthropic(
     Ok(CompiledRequest { body: Value::Object(out).to_string(), extra_headers })
 }
 
-fn input_to_messages(input: Option<&Value>) -> Result<Vec<Value>, ConfigError> {
+fn input_to_messages(input: Option<&Value>, protocol: ChatProtocol) -> Result<Vec<Value>, ConfigError> {
     match input {
         Some(Value::String(s)) if !s.trim().is_empty() => Ok(vec![json!({"role": "user", "content": s})]),
-        Some(Value::Array(items)) if !items.is_empty() => items.iter().map(item_to_message).collect(),
+        Some(Value::Array(items)) if !items.is_empty() => {
+            items.iter().map(|it| item_to_message(it, protocol)).collect()
+        }
         _ => Err(ConfigError::usage("--request JSON must contain a non-empty 'input'")),
     }
 }
 
-fn item_to_message(item: &Value) -> Result<Value, ConfigError> {
+fn item_to_message(item: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
     let role = item.get("role").and_then(Value::as_str).unwrap_or("user");
     match item.get("content") {
         Some(Value::String(s)) => Ok(json!({"role": role, "content": s})),
         Some(Value::Array(parts)) => {
-            let text: String = parts
-                .iter()
-                .filter_map(|p| p.get("text").and_then(Value::as_str))
-                .collect::<Vec<_>>()
-                .join("\n");
-            Ok(json!({"role": role, "content": text}))
+            if parts.len() == 1
+                && let Some(text) = parts[0].get("text").and_then(Value::as_str)
+            {
+                return Ok(json!({"role": role, "content": text}));
+            }
+            let wire_parts: Result<Vec<Value>, ConfigError> =
+                parts.iter().map(|p| part_to_wire(p, protocol)).collect();
+            Ok(json!({"role": role, "content": wire_parts?}))
         }
         _ => Err(ConfigError::usage("unsupported input item in --request JSON")),
     }
+}
+
+fn part_to_wire(part: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
+    match part.get("type").and_then(Value::as_str) {
+        Some("input_text" | "output_text" | "text") => {
+            let text = part.get("text").and_then(Value::as_str).unwrap_or("");
+            Ok(json!({ "type": "text", "text": text }))
+        }
+        Some("input_image") => image_part_to_wire(part, protocol),
+        Some("input_file") => file_part_to_wire(part, protocol),
+        other => Err(ConfigError::usage(format!("unsupported content part type '{other:?}'"))),
+    }
+}
+
+fn image_part_to_wire(part: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
+    let url = part
+        .get("image_url")
+        .and_then(Value::as_str)
+        .ok_or_else(|| ConfigError::usage("input_image missing 'image_url'"))?;
+    if protocol == ChatProtocol::Anthropic {
+        let (mime, data) = parse_data_url(url)?;
+        return Ok(json!({ "type": "image", "source": { "type": "base64", "media_type": mime, "data": data } }));
+    }
+    Ok(json!({ "type": "image_url", "image_url": { "url": url } }))
+}
+
+fn file_part_to_wire(part: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
+    let file_data = part
+        .get("file_data")
+        .and_then(Value::as_str)
+        .ok_or_else(|| ConfigError::usage("input_file missing 'file_data'"))?;
+    let filename = part.get("filename").and_then(Value::as_str).unwrap_or("document.pdf");
+    if protocol == ChatProtocol::Anthropic {
+        let (mime, data) = parse_data_url(file_data)?;
+        return Ok(json!({ "type": "document", "source": { "type": "base64", "media_type": mime, "data": data } }));
+    }
+    Ok(json!({ "type": "file", "file": { "filename": filename, "file_data": file_data } }))
+}
+
+fn parse_data_url(url: &str) -> Result<(&str, &str), ConfigError> {
+    let rest = url
+        .strip_prefix("data:")
+        .ok_or_else(|| ConfigError::usage("Anthropic attachments require base64 data: URLs"))?;
+    let (mime, data) = rest
+        .split_once(";base64,")
+        .ok_or_else(|| ConfigError::usage("expected ';base64,' in data URL"))?;
+    Ok((mime, data))
 }
 
 fn json_schema_format(src: &Map<String, Value>) -> Option<&Map<String, Value>> {
