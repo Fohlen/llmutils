@@ -22,9 +22,9 @@ Send a prompt (stdin and/or args) to an LLM provider and write the raw response 
 
 Options:
   -K, --flags <FILE>           Load flags from file [env: LLMUTILS_FLAGS]
-  -p, --provider <PROTOCOL>    openai-chat | openai-responses | anthropic [env: LLMUTILS_PROVIDER]
+  -p, --provider <PROTOCOL>    openai-chat | openai-responses | anthropic | gemini [env: LLMUTILS_PROVIDER]
   -m, --model <MODEL>          Model ID [env: LLMUTILS_MODEL]
-      --base-url <URL>         API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL]
+      --base-url <URL>         API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL, GEMINI_BASE_URL]
       --api-key-env <VAR>      Env var containing API key
       --api-key-file <PATH>    File containing API key [env: LLMUTILS_API_KEY_FILE]
   -s, --system <TEXT>          System prompt [env: LLMUTILS_SYSTEM]
@@ -92,12 +92,12 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
     let proto_str = args.provider.clone().or_else(|| env_non_empty("LLMUTILS_PROVIDER")).unwrap_or_else(|| "openai-chat".to_owned());
     let protocol = ChatProtocol::parse(&proto_str).map_err(cfg_err)?;
     let system = resolve_system(args.system.clone(), args.system_file.as_deref())?;
-    let compiled = build_request(&args, protocol, system)?;
+    let (compiled, model) = build_request(&args, protocol, system)?;
     let provider = protocol.provider();
     let base_url = resolve_base_url(provider, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
     let key_file = args.api_key_file.or_else(|| env_non_empty("LLMUTILS_API_KEY_FILE").map(PathBuf::from));
     let api_key = resolve_optional_api_key(provider, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
-    let url = protocol.endpoint(&base_url);
+    let url = protocol.endpoint_for(&base_url, &model, !args.no_stream);
     let mut headers = provider_headers(provider, api_key.as_deref());
     headers.extend(compiled.extra_headers);
     if args.dry_run {
@@ -112,24 +112,27 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
         .map_err(|e| (e.code, e.message))
 }
 
-fn build_request(args: &Args, protocol: ChatProtocol, system: Option<String>) -> Result<CompiledRequest, (u8, String)> {
+fn build_request(args: &Args, protocol: ChatProtocol, system: Option<String>) -> Result<(CompiledRequest, String), (u8, String)> {
     let model = args.model.clone().or_else(|| env_non_empty("LLMUTILS_MODEL"));
     if args.request {
         let raw = read_stdin_if_piped()?;
         let ov = RequestOverrides {
-            model,
+            model: model.clone(),
             system,
             temperature: args.temperature,
             max_tokens: args.max_tokens,
             reasoning_effort: args.reasoning_effort,
             stream: !args.no_stream,
         };
-        return compile_request(protocol, &raw, &ov).map_err(cfg_err);
+        let resolved_model = model.or_else(|| {
+            serde_json::from_str::<serde_json::Value>(&raw).ok()?.get("model")?.as_str().map(str::to_owned)
+        }).unwrap_or_default();
+        return compile_request(protocol, &raw, &ov).map(|c| (c, resolved_model)).map_err(cfg_err);
     }
     let model = model.ok_or_else(|| (EXIT_USAGE, "missing model: pass -m/--model or set LLMUTILS_MODEL".to_owned()))?;
     let prompt = resolve_prompt(&args.prompt_parts)?;
     let body = build_chat_body(protocol, &ChatRequest {
-        model,
+        model: model.clone(),
         prompt,
         system,
         temperature: args.temperature,
@@ -137,7 +140,7 @@ fn build_request(args: &Args, protocol: ChatProtocol, system: Option<String>) ->
         reasoning_effort: args.reasoning_effort,
         stream: !args.no_stream,
     });
-    Ok(CompiledRequest { body, extra_headers: Vec::new() })
+    Ok((CompiledRequest { body, extra_headers: Vec::new() }, model))
 }
 
 fn resolve_prompt(parts: &[String]) -> Result<String, (u8, String)> {

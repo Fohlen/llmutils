@@ -1,7 +1,7 @@
 //! Chat wire-protocol selection and simple single-turn request construction.
 
 use crate::config::{ConfigError, Provider};
-use crate::providers::{anthropic, openai};
+use crate::providers::{anthropic, gemini, openai};
 
 /// Wire protocol used by `lchat` when communicating with an LLM endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,10 +12,12 @@ pub enum ChatProtocol {
     OpenAiResponses,
     /// Anthropic Messages (`POST /messages`).
     Anthropic,
+    /// Google Gemini (`POST /models/{model}:generateContent`).
+    Gemini,
 }
 
 impl ChatProtocol {
-    /// Parse a CLI or env provider string (`openai-chat`, `openai-responses`, `anthropic`).
+    /// Parse a CLI or env provider string (`openai-chat`, `openai-responses`, `anthropic`, `gemini`).
     ///
     /// # Errors
     ///
@@ -25,8 +27,9 @@ impl ChatProtocol {
             "openai" | "openai-chat" => Ok(Self::OpenAiChat),
             "responses" | "openai-responses" => Ok(Self::OpenAiResponses),
             "anthropic" => Ok(Self::Anthropic),
+            "gemini" => Ok(Self::Gemini),
             other => Err(ConfigError::usage(format!(
-                "unsupported provider '{other}' (expected 'openai-chat', 'openai-responses', or 'anthropic')"
+                "unsupported provider '{other}' (expected 'openai-chat', 'openai-responses', 'anthropic', or 'gemini')"
             ))),
         }
     }
@@ -36,17 +39,25 @@ impl ChatProtocol {
         match self {
             Self::OpenAiChat | Self::OpenAiResponses => Provider::OpenAi,
             Self::Anthropic => Provider::Anthropic,
+            Self::Gemini => Provider::Gemini,
         }
     }
 
-    /// Append the protocol-specific endpoint path to `base_url`.
-    pub fn endpoint(self, base_url: &str) -> String {
-        let path = match self {
-            Self::OpenAiChat => "chat/completions",
-            Self::OpenAiResponses => "responses",
-            Self::Anthropic => "messages",
-        };
-        format!("{base_url}/{path}")
+    /// Build the full endpoint URL for `base_url`, `model`, and `stream`.
+    pub fn endpoint_for(self, base_url: &str, model: &str, stream: bool) -> String {
+        match self {
+            Self::OpenAiChat => format!("{base_url}/chat/completions"),
+            Self::OpenAiResponses => format!("{base_url}/responses"),
+            Self::Anthropic => format!("{base_url}/messages"),
+            Self::Gemini => {
+                let m = model.strip_prefix("models/").unwrap_or(model);
+                if stream {
+                    format!("{base_url}/models/{m}:streamGenerateContent?alt=sse")
+                } else {
+                    format!("{base_url}/models/{m}:generateContent")
+                }
+            }
+        }
     }
 }
 
@@ -122,6 +133,7 @@ pub fn build_chat_body(protocol: ChatProtocol, req: &ChatRequest) -> String {
         ChatProtocol::OpenAiChat => openai::build_chat(req),
         ChatProtocol::OpenAiResponses => openai::build_responses(req),
         ChatProtocol::Anthropic => anthropic::build_chat(req),
+        ChatProtocol::Gemini => gemini::build_chat(req),
     };
     payload.to_string()
 }

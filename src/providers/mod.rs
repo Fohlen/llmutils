@@ -11,6 +11,7 @@
 //! [`openai::build_decisions`] or [`jev::build_decisions`].
 
 pub mod anthropic;
+pub mod gemini;
 pub mod jev;
 pub mod openai;
 pub mod openresponses;
@@ -75,6 +76,7 @@ pub fn compile_request(
         ChatProtocol::OpenAiResponses => Ok(openai::compile_responses(obj, &model, ov)),
         ChatProtocol::OpenAiChat => openai::compile_chat(obj, &model, ov),
         ChatProtocol::Anthropic => anthropic::compile_request(obj, &model, ov),
+        ChatProtocol::Gemini => gemini::compile_request(obj, ov),
     }
 }
 
