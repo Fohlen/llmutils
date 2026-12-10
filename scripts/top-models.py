@@ -7,10 +7,7 @@ import argparse
 from datetime import datetime, timedelta, timezone
 import json
 import os
-from pathlib import Path
 import re
-import shutil
-import subprocess
 import urllib.request
 
 
@@ -18,17 +15,6 @@ def fetch_json(url: str) -> dict:
     req = urllib.request.Request(url, headers={"User-Agent": "llmutils-top-models"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         return json.load(resp)
-
-
-def fetch_models_catalog(base_url: str) -> list[dict]:
-    lmodels = shutil.which("lmodels")
-    if not lmodels:
-        local = Path(__file__).resolve().parent.parent / "target" / "debug" / "lmodels"
-        lmodels = str(local) if local.is_file() else None
-    if lmodels:
-        out = subprocess.check_output([lmodels, "--raw", "--base-url", base_url], text=True)
-        return json.loads(out).get("data", [])
-    return fetch_json(f"{base_url.rstrip('/')}/models").get("data", [])
 
 
 def norm(name: str) -> str:
@@ -99,7 +85,7 @@ def main() -> None:
 
     obs_url = f"{args.base_url.rstrip('/')}/observatory/models?begin={begin}&end={end}&top_n=80"
     obs = fetch_json(obs_url).get("response", [])
-    catalog = fetch_models_catalog(args.base_url)
+    catalog = fetch_json(f"{args.base_url.rstrip('/')}/models").get("data", [])
     picked = select_top_models(obs, catalog, args.max_models, args.min_uptime)
 
     if args.tsv:
