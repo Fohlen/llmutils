@@ -1,24 +1,37 @@
+//! Shared exit codes, provider auth/URL resolution, and stdin reading.
+
 use std::fmt;
 use std::fs;
 use std::io::{self, IsTerminal, Read};
 use std::path::Path;
 
+/// Exit code `0`: command succeeded.
 pub const EXIT_OK: u8 = 0;
+/// Exit code `1`: runtime, I/O, or non-retryable HTTP error.
 pub const EXIT_RUNTIME: u8 = 1;
+/// Exit code `2`: invalid CLI flags or malformed input.
 pub const EXIT_USAGE: u8 = 2;
+/// Exit code `3`: missing or rejected API credentials (`401`/`403`).
 pub const EXIT_AUTH: u8 = 3;
+/// Exit code `4`: transient error after retry exhaustion (`429`/`5xx`).
 pub const EXIT_TRANSIENT: u8 = 4;
+/// Exit code `5`: request timed out.
 pub const EXIT_TIMEOUT: u8 = 5;
 
+/// Default `anthropic-version` HTTP header sent to Anthropic endpoints.
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 
+/// Authentication and default-endpoint provider family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provider {
+    /// OpenAI and OpenAI-compatible APIs (`Authorization: Bearer ...`).
     OpenAi,
+    /// Anthropic Messages API (`x-api-key` + `anthropic-version`).
     Anthropic,
 }
 
 impl Provider {
+    /// Parse `"openai"` or `"anthropic"` (case-insensitive).
     pub fn parse(value: &str) -> Result<Self, ConfigError> {
         match value.trim().to_ascii_lowercase().as_str() {
             "openai" => Ok(Self::OpenAi),
@@ -29,6 +42,7 @@ impl Provider {
         }
     }
 
+    /// Default base URL for this provider when no override is configured.
     pub fn default_base_url(self) -> &'static str {
         match self {
             Self::OpenAi => "https://api.openai.com/v1",
@@ -36,6 +50,7 @@ impl Provider {
         }
     }
 
+    /// Default environment variable name holding the provider's API key.
     pub fn default_api_key_env(self) -> &'static str {
         match self {
             Self::OpenAi => "OPENAI_API_KEY",
@@ -43,6 +58,7 @@ impl Provider {
         }
     }
 
+    /// Provider-specific base URL environment variable (`OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL`).
     pub fn default_base_url_env(self) -> &'static str {
         match self {
             Self::OpenAi => "OPENAI_BASE_URL",
@@ -51,17 +67,22 @@ impl Provider {
     }
 }
 
+/// Configuration or CLI validation error carrying a standardized exit code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigError {
+    /// Process exit code (`EXIT_USAGE`, `EXIT_AUTH`, etc.).
     pub code: u8,
+    /// Human-readable error message for `stderr`.
     pub message: String,
 }
 
 impl ConfigError {
+    /// Construct an [`EXIT_USAGE`] error.
     pub fn usage(message: impl Into<String>) -> Self {
         Self { code: EXIT_USAGE, message: message.into() }
     }
 
+    /// Construct an [`EXIT_AUTH`] error.
     pub fn auth(message: impl Into<String>) -> Self {
         Self { code: EXIT_AUTH, message: message.into() }
     }
@@ -75,6 +96,7 @@ impl fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
+/// Read an environment variable, returning `None` if unset or whitespace-only.
 pub fn env_non_empty(name: &str) -> Option<String> {
     std::env::var(name)
         .ok()
@@ -82,10 +104,16 @@ pub fn env_non_empty(name: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+/// Return the first non-empty environment variable from `names`.
 pub fn env_first(names: &[&str]) -> Option<String> {
     names.iter().find_map(|n| env_non_empty(n))
 }
 
+/// Read all UTF-8 text from `stdin` verbatim when piped, or return an empty string if a TTY.
+///
+/// # Errors
+///
+/// Returns `(EXIT_RUNTIME, msg)` on I/O or invalid UTF-8 errors.
 pub fn read_stdin_if_piped() -> Result<String, (u8, String)> {
     if io::stdin().is_terminal() {
         return Ok(String::new());
@@ -97,6 +125,7 @@ pub fn read_stdin_if_piped() -> Result<String, (u8, String)> {
     Ok(buf)
 }
 
+/// Resolve the effective base URL (`explicit` > `LLMUTILS_BASE_URL` > provider env > default).
 pub fn resolve_base_url<F>(
     provider: Provider,
     explicit: Option<&str>,
@@ -114,6 +143,7 @@ where
     validate_base_url(&raw, allow_insecure_http)
 }
 
+/// Validate that `raw` is `https://` (or loopback `http://`, unless `allow_insecure_http` is set).
 pub fn validate_base_url(raw: &str, allow_insecure_http: bool) -> Result<String, ConfigError> {
     let trimmed = raw.trim().trim_end_matches('/');
     if let Some(rest) = trimmed.strip_prefix("https://") {
@@ -158,6 +188,7 @@ fn is_loopback_host(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "[::1]"
 }
 
+/// Resolve an optional API key (returns `Ok(None)` for public/local endpoints unless explicitly required).
 pub fn resolve_optional_api_key<F>(
     provider: Provider,
     key_env: Option<&str>,
@@ -179,6 +210,7 @@ where
     Ok(lookup_env("LLMUTILS_API_KEY").or_else(|| lookup_env(fallback)))
 }
 
+/// Resolve a required API key, returning [`EXIT_AUTH`] if none is configured.
 pub fn resolve_api_key<F>(
     provider: Provider,
     key_env: Option<&str>,

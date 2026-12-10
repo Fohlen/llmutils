@@ -1,3 +1,9 @@
+//! Resilient HTTP/TLS transport with retries, streaming passthrough, and header redaction.
+//!
+//! Retries are strictly limited to the **pre-first-byte** boundary: once any
+//! response byte has been written to `stdout`, a mid-stream disconnect fails
+//! immediately without retrying to avoid corrupting downstream pipes.
+
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::thread;
@@ -12,9 +18,12 @@ use crate::config::{
 const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_RETRY_AFTER_SECS: u64 = 60;
 
+/// HTTP transport or status error mapped to an `llmutils` exit code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HttpError {
+    /// Process exit code (`EXIT_AUTH`, `EXIT_TRANSIENT`, `EXIT_TIMEOUT`, or `EXIT_RUNTIME`).
     pub code: u8,
+    /// Human-readable diagnostic message (error bodies truncated to 1024 chars).
     pub message: String,
 }
 
@@ -32,6 +41,7 @@ impl fmt::Display for HttpError {
 
 impl std::error::Error for HttpError {}
 
+/// Synchronous HTTP client backed by `ureq` + `rustls` with `Retry-After` and jittered backoff.
 pub struct HttpClient {
     agent: ureq::Agent,
     retries: u32,
@@ -39,6 +49,7 @@ pub struct HttpClient {
 }
 
 impl HttpClient {
+    /// Create a new client with total timeout `timeout_secs` and up to `retries` attempts on transient errors.
     pub fn new(timeout_secs: u64, retries: u32, verbose: bool) -> Self {
         let total = Duration::from_secs(timeout_secs.max(1));
         let connect = Duration::from_secs(timeout_secs.clamp(1, 15));
@@ -55,10 +66,12 @@ impl HttpClient {
         Self { agent: config.into(), retries, verbose }
     }
 
+    /// Send a `GET` request and return the UTF-8 response body (capped at 16 MiB).
     pub fn get_text(&self, url: &str, headers: &[(&str, String)]) -> Result<String, HttpError> {
         self.with_retries(|| self.send_get(url, headers))
     }
 
+    /// `POST` a JSON body and stream the raw response bytes into `out` in 4 KiB chunks.
     pub fn post_json_stream(
         &self,
         url: &str,
@@ -136,6 +149,7 @@ enum AttemptErr {
     Fatal(HttpError),
 }
 
+/// Build authentication and version headers for `provider`.
 pub fn provider_headers(provider: Provider, api_key: Option<&str>) -> Vec<(&'static str, String)> {
     match provider {
         Provider::OpenAi => api_key
@@ -152,6 +166,7 @@ pub fn provider_headers(provider: Provider, api_key: Option<&str>) -> Vec<(&'sta
     }
 }
 
+/// Format a sanitized `--dry-run` HTTP request preview with secret headers redacted.
 pub fn format_dry_run(method: &str, url: &str, headers: &[(&str, String)], body: Option<&str>) -> String {
     let mut out = format!("{method} {url}\n");
     for (name, value) in headers {
