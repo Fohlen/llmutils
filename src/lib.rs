@@ -8,7 +8,6 @@ pub mod flags;
 pub mod http;
 pub mod meta;
 pub mod models;
-pub mod openresponses;
 pub mod providers;
 pub mod request;
 pub mod tools;

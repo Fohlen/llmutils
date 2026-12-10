@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use lexopt::prelude::*;
 use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, read_stdin_if_piped};
-use llmutils::openresponses::parse_or_wrap_input;
+use llmutils::providers::openresponses::parse_or_wrap_input;
 use llmutils::tools::{
     append_input_item, attach_tools_value, make_function_call_item, make_function_output_item,
 };

@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use lexopt::prelude::*;
 use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, read_stdin_if_piped};
-use llmutils::openresponses::{attach_json_schema, derive_schema_name, parse_or_wrap_input};
+use llmutils::providers::openresponses::{attach_json_schema, derive_schema_name, parse_or_wrap_input};
 use serde_json::Value;
 
 const HELP: &str = "\
