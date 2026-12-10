@@ -3,8 +3,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::config::ConfigError;
-use crate::providers::{CompiledRequest, RequestOverrides, json_schema_format, u32_field};
-use crate::request::ChatProtocol;
+use crate::providers::{CompiledRequest, RequestOverrides, json_schema_format, openai, u32_field};
 use crate::tools::compile_openai_chat_tools;
 
 const REQUEST_KEYS: &[&str] = &["input", "instructions", "text", "tools", "model", "reasoning"];
@@ -131,7 +130,7 @@ pub(crate) fn compile_openai_chat(
     if let Some(sys) = system {
         messages.push(json!({"role": "system", "content": sys}));
     }
-    messages.extend(input_to_messages(src.get("input"), ChatProtocol::OpenAiChat)?);
+    messages.extend(openai::input_to_messages(src.get("input"))?);
     let mut out = Map::new();
     out.insert("model".into(), json!(model));
     out.insert("messages".into(), Value::Array(messages));
@@ -166,85 +165,6 @@ pub(crate) fn compile_openai_chat(
         out.insert("tool_choice".into(), tc.clone());
     }
     Ok(CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() })
-}
-
-fn input_to_messages(input: Option<&Value>, protocol: ChatProtocol) -> Result<Vec<Value>, ConfigError> {
-    match input {
-        Some(Value::String(s)) if !s.trim().is_empty() => Ok(vec![json!({"role": "user", "content": s})]),
-        Some(Value::Array(items)) if !items.is_empty() => {
-            items.iter().map(|it| item_to_message(it, protocol)).collect()
-        }
-        _ => Err(ConfigError::usage("--request JSON must contain a non-empty 'input'")),
-    }
-}
-
-fn item_to_message(item: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
-    match item.get("type").and_then(Value::as_str) {
-        Some("function_call") => return function_call_to_message(item, protocol),
-        Some("function_call_output") => return function_output_to_message(item, protocol),
-        _ => {}
-    }
-    let role = item.get("role").and_then(Value::as_str).unwrap_or("user");
-    match item.get("content") {
-        Some(Value::String(s)) => Ok(json!({"role": role, "content": s})),
-        Some(Value::Array(parts)) => {
-            if parts.len() == 1
-                && let Some(text) = parts[0].get("text").and_then(Value::as_str)
-            {
-                return Ok(json!({"role": role, "content": text}));
-            }
-            let wire_parts: Result<Vec<Value>, ConfigError> =
-                parts.iter().map(|p| part_to_wire(p, protocol)).collect();
-            Ok(json!({"role": role, "content": wire_parts?}))
-        }
-        _ => Err(ConfigError::usage("unsupported input item in --request JSON")),
-    }
-}
-
-fn function_call_to_message(item: &Value, _protocol: ChatProtocol) -> Result<Value, ConfigError> {
-    let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("");
-    let name = item.get("name").and_then(Value::as_str).unwrap_or("");
-    let args = item.get("arguments").and_then(Value::as_str).unwrap_or("{}");
-    Ok(json!({
-        "role": "assistant",
-        "content": Value::Null,
-        "tool_calls": [{ "id": call_id, "type": "function", "function": { "name": name, "arguments": args } }],
-    }))
-}
-
-fn function_output_to_message(item: &Value, _protocol: ChatProtocol) -> Result<Value, ConfigError> {
-    let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("");
-    let output = item.get("output").and_then(Value::as_str).unwrap_or("");
-    Ok(json!({ "role": "tool", "tool_call_id": call_id, "content": output }))
-}
-
-fn part_to_wire(part: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
-    match part.get("type").and_then(Value::as_str) {
-        Some("input_text" | "output_text" | "text") => {
-            let text = part.get("text").and_then(Value::as_str).unwrap_or("");
-            Ok(json!({ "type": "text", "text": text }))
-        }
-        Some("input_image") => image_part_to_wire(part, protocol),
-        Some("input_file") => file_part_to_wire(part, protocol),
-        other => Err(ConfigError::usage(format!("unsupported content part type '{other:?}'"))),
-    }
-}
-
-fn image_part_to_wire(part: &Value, _protocol: ChatProtocol) -> Result<Value, ConfigError> {
-    let url = part
-        .get("image_url")
-        .and_then(Value::as_str)
-        .ok_or_else(|| ConfigError::usage("input_image missing 'image_url'"))?;
-    Ok(json!({ "type": "image_url", "image_url": { "url": url } }))
-}
-
-fn file_part_to_wire(part: &Value, _protocol: ChatProtocol) -> Result<Value, ConfigError> {
-    let file_data = part
-        .get("file_data")
-        .and_then(Value::as_str)
-        .ok_or_else(|| ConfigError::usage("input_file missing 'file_data'"))?;
-    let filename = part.get("filename").and_then(Value::as_str).unwrap_or("document.pdf");
-    Ok(json!({ "type": "file", "file": { "filename": filename, "file_data": file_data } }))
 }
 
 #[cfg(test)]

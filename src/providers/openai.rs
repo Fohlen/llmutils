@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::config::{EXIT_RUNTIME, EXIT_USAGE};
+use crate::config::{ConfigError, EXIT_RUNTIME, EXIT_USAGE};
 use crate::providers::{CompiledRequest, RequestOverrides};
 
 pub const DEFAULT_DECISION_MODEL: &str = "gpt-6-luna";
@@ -42,4 +42,67 @@ pub fn compile_responses(src: &Map<String, Value>, model: &str, ov: &RequestOver
     if let Some(t) = ov.temperature { out.insert("temperature".into(), json!(t)); }
     if let Some(m) = ov.max_tokens { out.insert("max_output_tokens".into(), json!(m)); }
     CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() }
+}
+
+pub(crate) fn input_to_messages(input: Option<&Value>) -> Result<Vec<Value>, ConfigError> {
+    match input {
+        Some(Value::String(s)) if !s.trim().is_empty() => Ok(vec![json!({"role": "user", "content": s})]),
+        Some(Value::Array(items)) if !items.is_empty() => items.iter().map(item_to_message).collect(),
+        _ => Err(ConfigError::usage("--request JSON must contain a non-empty 'input'")),
+    }
+}
+
+fn item_to_message(item: &Value) -> Result<Value, ConfigError> {
+    match item.get("type").and_then(Value::as_str) {
+        Some("function_call") => return Ok(function_call_to_message(item)),
+        Some("function_call_output") => return Ok(function_output_to_message(item)),
+        _ => {}
+    }
+    let role = item.get("role").and_then(Value::as_str).unwrap_or("user");
+    match item.get("content") {
+        Some(Value::String(s)) => Ok(json!({"role": role, "content": s})),
+        Some(Value::Array(parts)) => {
+            if parts.len() == 1 && let Some(text) = parts[0].get("text").and_then(Value::as_str) {
+                return Ok(json!({"role": role, "content": text}));
+            }
+            let wire_parts: Result<Vec<Value>, ConfigError> = parts.iter().map(part_to_wire).collect();
+            Ok(json!({"role": role, "content": wire_parts?}))
+        }
+        _ => Err(ConfigError::usage("unsupported input item in --request JSON")),
+    }
+}
+
+fn function_call_to_message(item: &Value) -> Value {
+    let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("");
+    let name = item.get("name").and_then(Value::as_str).unwrap_or("");
+    let args = item.get("arguments").and_then(Value::as_str).unwrap_or("{}");
+    json!({
+        "role": "assistant",
+        "content": Value::Null,
+        "tool_calls": [{ "id": call_id, "type": "function", "function": { "name": name, "arguments": args } }],
+    })
+}
+
+fn function_output_to_message(item: &Value) -> Value {
+    let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("");
+    let output = item.get("output").and_then(Value::as_str).unwrap_or("");
+    json!({ "role": "tool", "tool_call_id": call_id, "content": output })
+}
+
+fn part_to_wire(part: &Value) -> Result<Value, ConfigError> {
+    match part.get("type").and_then(Value::as_str) {
+        Some("input_text" | "output_text" | "text") => {
+            Ok(json!({ "type": "text", "text": part.get("text").and_then(Value::as_str).unwrap_or("") }))
+        }
+        Some("input_image") => {
+            let url = part.get("image_url").and_then(Value::as_str).ok_or_else(|| ConfigError::usage("input_image missing 'image_url'"))?;
+            Ok(json!({ "type": "image_url", "image_url": { "url": url } }))
+        }
+        Some("input_file") => {
+            let file_data = part.get("file_data").and_then(Value::as_str).ok_or_else(|| ConfigError::usage("input_file missing 'file_data'"))?;
+            let filename = part.get("filename").and_then(Value::as_str).unwrap_or("document.pdf");
+            Ok(json!({ "type": "file", "file": { "filename": filename, "file_data": file_data } }))
+        }
+        other => Err(ConfigError::usage(format!("unsupported content part type '{other:?}'"))),
+    }
 }
