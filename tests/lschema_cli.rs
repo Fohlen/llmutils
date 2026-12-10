@@ -41,7 +41,7 @@ fn wraps_plain_text_with_openresponses_json_schema() {
 fn preserves_existing_openresponses_fields_and_flags() {
     let path = schema_path("person.schema.json");
     let existing = r#"{"instructions":"be brief","input":"Bob is 40","store":false}"#;
-    let out = run_lschema(&["--name", "custom_person", "--no-strict", "--pretty", &path], existing);
+    let out = run_lschema(&["--name", "custom_person", "--no-strict", "--pretty-print", &path], existing);
     assert_eq!(out.status.code(), Some(0));
     let raw = String::from_utf8_lossy(&out.stdout);
     assert!(raw.contains("  \"instructions\""));

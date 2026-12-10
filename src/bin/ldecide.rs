@@ -31,8 +31,8 @@ Options:
       --choice <A,B,...> <INSTR>      Add a choice question (comma-separated options)
       --score <L1,L2,...> <INSTR>     Add a score question (comma-separated levels)
       --questions <FILE>              Load questions JSON (array for openai, object for jev)
-      --timeout <SECS>                Request timeout in seconds [default: 60]
-      --retries <N>                   Max retries on transient errors [default: 3]
+      --timeout <SECS>                Request timeout in seconds [default: 60, env: LLMUTILS_TIMEOUT]
+      --retries <N>                   Max retries on transient errors [default: 3, env: LLMUTILS_RETRIES]
       --allow-insecure-http           Allow http:// for non-localhost URLs
       --dry-run                       Print sanitized HTTP request to stderr and exit
   -v, --verbose                       Log retry diagnostics to stderr

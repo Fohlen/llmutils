@@ -11,8 +11,8 @@ Usage: lflags [OPTIONS] <MODEL>
 Generate a flags file (compatible with -K/--flags) for <MODEL>, optionally inspecting `lmodels --raw` JSON on stdin.
 
 Options:
-  -p, --provider <PROTOCOL>   Include --provider in generated flags
-      --base-url <URL>        Include --base-url in generated flags
+  -p, --provider <PROTOCOL>   Include --provider in generated flags [env: LLMUTILS_PROVIDER]
+      --base-url <URL>        Include --base-url in generated flags [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL]
   -h, --help                  Print help
   -V, --version               Print version";
 

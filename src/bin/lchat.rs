@@ -19,20 +19,20 @@ Usage: lchat [OPTIONS] [PROMPT...]
 Send a prompt (stdin and/or args) to an LLM provider and write the raw response to stdout.
 
 Options:
-  -p, --provider <PROTOCOL>    openai-chat | openai-responses | anthropic [env: LLMUTILS_PROVIDER]
   -K, --flags <FILE>           Load flags from file [env: LLMUTILS_FLAGS]
+  -p, --provider <PROTOCOL>    openai-chat | openai-responses | anthropic [env: LLMUTILS_PROVIDER]
   -m, --model <MODEL>          Model ID [env: LLMUTILS_MODEL, LCHAT_MODEL]
       --base-url <URL>         API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL]
       --api-key-env <VAR>      Env var containing API key
       --api-key-file <PATH>    File containing API key [env: LLMUTILS_API_KEY_FILE]
-  -s, --system <TEXT>          System prompt [env: LCHAT_SYSTEM]
+  -s, --system <TEXT>          System prompt [env: LLMUTILS_SYSTEM, LCHAT_SYSTEM]
       --system-file <PATH>     Read system prompt from file
   -t, --temperature <FLOAT>    Sampling temperature
       --max-tokens <INT>       Max output tokens (default 4096 for anthropic)
       --request                Read Open Responses JSON request from stdin
       --no-stream              Disable SSE streaming (single raw JSON response)
-      --timeout <SECS>         Request timeout in seconds [default: 120]
-      --retries <N>            Max retries on transient errors [default: 3]
+      --timeout <SECS>         Request timeout in seconds [default: 120, env: LLMUTILS_TIMEOUT]
+      --retries <N>            Max retries on transient errors [default: 3, env: LLMUTILS_RETRIES]
       --allow-insecure-http    Allow http:// for non-localhost URLs
       --dry-run                Print sanitized HTTP request to stderr and exit
   -v, --verbose                Log retry diagnostics to stderr
@@ -148,7 +148,7 @@ fn resolve_system(inline: Option<String>, file: Option<&Path>) -> Result<Option<
         let text = fs::read_to_string(path).map_err(|e| (EXIT_USAGE, format!("failed reading '{}': {e}", path.display())))?;
         return Ok(Some(text));
     }
-    Ok(inline.or_else(|| env_non_empty("LCHAT_SYSTEM")))
+    Ok(inline.or_else(|| env_first(&["LLMUTILS_SYSTEM", "LCHAT_SYSTEM"])))
 }
 
 fn parse_args() -> Result<Action, (u8, String)> {

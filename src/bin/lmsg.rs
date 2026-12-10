@@ -16,7 +16,7 @@ Append a message (or set instructions) on an Open Responses JSON request.
 Options:
   -r, --role <ROLE>   user | assistant | system | developer [default: user]
   -f, --file <PATH>   Read message text from file
-  -p, --pretty        Pretty-print JSON output
+      --pretty-print  Pretty-print JSON output
   -h, --help          Print help
   -V, --version       Print version";
 
@@ -104,7 +104,7 @@ fn parse_args() -> Result<Action, (u8, String)> {
             Short('V') | Long("version") => return Ok(Action::Version),
             Short('r') | Long("role") => args.role = Some(next_str(&mut parser)?),
             Short('f') | Long("file") => args.file = Some(PathBuf::from(next_str(&mut parser)?)),
-            Short('p') | Long("pretty") => args.pretty = true,
+            Long("pretty-print") => args.pretty = true,
             Value(v) => args.text_parts.push(v.string().map_err(|e| (EXIT_USAGE, e.to_string()))?),
             _ => return Err((EXIT_USAGE, arg.unexpected().to_string())),
         }

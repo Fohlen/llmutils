@@ -15,7 +15,7 @@ Attach text/code documents, images (PNG/JPEG/WebP/GIF), or PDFs to an Open Respo
 
 Options:
       --max-bytes <N>   Max bytes per file [default: 20971520]
-  -p, --pretty          Pretty-print JSON output
+      --pretty-print    Pretty-print JSON output
   -h, --help            Print help
   -V, --version         Print version";
 
@@ -89,7 +89,7 @@ fn parse_args() -> Result<Action, (u8, String)> {
                     .string().map_err(|e| (EXIT_USAGE, e.to_string()))?;
                 args.max_bytes = s.parse::<u64>().map_err(|_| (EXIT_USAGE, "invalid --max-bytes".to_owned()))?;
             }
-            Short('p') | Long("pretty") => args.pretty = true,
+            Long("pretty-print") => args.pretty = true,
             Value(v) => args.files.push(PathBuf::from(v)),
             _ => return Err((EXIT_USAGE, arg.unexpected().to_string())),
         }

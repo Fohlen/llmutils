@@ -23,8 +23,8 @@ Options:
       --api-key-env <VAR>            Env var containing API key
       --api-key-file <PATH>          File containing API key [env: LLMUTILS_API_KEY_FILE]
       --raw                          Print raw /models JSON response untouched
-      --timeout <SECS>               Request timeout in seconds [default: 30]
-      --retries <N>                  Max retries on transient errors [default: 3]
+      --timeout <SECS>               Request timeout in seconds [default: 30, env: LLMUTILS_TIMEOUT]
+      --retries <N>                  Max retries on transient errors [default: 3, env: LLMUTILS_RETRIES]
       --allow-insecure-http          Allow http:// for non-localhost URLs
       --dry-run                      Print sanitized HTTP request to stderr and exit
   -v, --verbose                      Log retry diagnostics to stderr

@@ -19,7 +19,7 @@ Attach tool definitions (`tools[]`) or append function call / output items to an
 Options:
       --call <ID> <NAME> <ARGS>   Append a function_call item to input[]
       --result <ID> <OUTPUT>      Append a function_call_output item to input[]
-  -p, --pretty                    Pretty-print JSON output
+      --pretty-print              Pretty-print JSON output
   -h, --help                      Print help
   -V, --version                   Print version";
 
@@ -98,7 +98,7 @@ fn parse_args() -> Result<Action, (u8, String)> {
             Short('V') | Long("version") => return Ok(Action::Version),
             Long("call") => args.calls.push((next_str(&mut parser)?, next_str(&mut parser)?, next_str(&mut parser)?)),
             Long("result") => args.results.push((next_str(&mut parser)?, next_str(&mut parser)?)),
-            Short('p') | Long("pretty") => args.pretty = true,
+            Long("pretty-print") => args.pretty = true,
             Value(v) => args.files.push(PathBuf::from(v)),
             _ => return Err((EXIT_USAGE, arg.unexpected().to_string())),
         }

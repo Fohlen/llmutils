@@ -16,7 +16,7 @@ Attach a JSON Schema (Open Responses text.format) to stdin text or an Open Respo
 Options:
       --name <NAME>   Override schema name (default: schema title or filename)
       --no-strict     Set strict: false on json_schema format
-  -p, --pretty        Pretty-print JSON output
+      --pretty-print  Pretty-print JSON output
   -h, --help          Print help
   -V, --version       Print version";
 
@@ -91,7 +91,7 @@ fn parse_args() -> Result<Action, (u8, String)> {
                     .string().map_err(|e| (EXIT_USAGE, e.to_string()))?);
             }
             Long("no-strict") => args.no_strict = true,
-            Short('p') | Long("pretty") => args.pretty = true,
+            Long("pretty-print") => args.pretty = true,
             Value(v) if args.schema_file.is_none() => args.schema_file = Some(PathBuf::from(v)),
             _ => return Err((EXIT_USAGE, arg.unexpected().to_string())),
         }

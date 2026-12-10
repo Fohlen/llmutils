@@ -25,8 +25,8 @@ Options:
       --dimensions <N>         Output vector dimensions (optional)
       --encoding-format <FMT>  float | base64 (optional)
       --lines                  Split stdin lines into a batch input array
-      --timeout <SECS>         Request timeout in seconds [default: 60]
-      --retries <N>            Max retries on transient errors [default: 3]
+      --timeout <SECS>         Request timeout in seconds [default: 60, env: LLMUTILS_TIMEOUT]
+      --retries <N>            Max retries on transient errors [default: 3, env: LLMUTILS_RETRIES]
       --allow-insecure-http    Allow http:// for non-localhost URLs
       --dry-run                Print sanitized HTTP request to stderr and exit
   -v, --verbose                Log retry diagnostics to stderr

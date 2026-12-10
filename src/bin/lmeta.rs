@@ -11,7 +11,7 @@ Usage: lmeta [OPTIONS]
 Extract normalized response metadata (id, model, finish_reason, usage) as JSON from raw LLM JSON or SSE on stdin.
 
 Options:
-  -p, --pretty        Pretty-print JSON output
+      --pretty-print  Pretty-print JSON output
   -h, --help          Print help
   -V, --version       Print version";
 
@@ -58,7 +58,7 @@ fn parse_args() -> Result<Action, (u8, String)> {
         match arg {
             Short('h') | Long("help") => return Ok(Action::Help),
             Short('V') | Long("version") => return Ok(Action::Version),
-            Short('p') | Long("pretty") => pretty = true,
+            Long("pretty-print") => pretty = true,
             _ => return Err((EXIT_USAGE, arg.unexpected().to_string())),
         }
     }

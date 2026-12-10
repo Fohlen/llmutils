@@ -60,7 +60,7 @@ fn extracts_meta_from_json_fixtures() {
     assert_eq!(v["model"], "gpt-4o");
     assert_eq!(v["finish_reason"], "completed");
 
-    let ant = run_lmeta(&["--pretty"], &read_fixture("chat/anthropic_messages.json"));
+    let ant = run_lmeta(&["--pretty-print"], &read_fixture("chat/anthropic_messages.json"));
     assert_eq!(ant.status.code(), Some(0));
     let raw = String::from_utf8_lossy(&ant.stdout);
     assert!(raw.contains('\n') && raw.contains("  \"id\""));
