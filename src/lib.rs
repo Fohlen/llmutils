@@ -73,3 +73,5 @@ pub mod meta;
 pub mod models;
 pub mod providers;
 pub mod tools;
+
+pub use config::ExitError;

@@ -4,7 +4,6 @@
 //! response byte has been written to `stdout`, a mid-stream disconnect fails
 //! immediately without retrying to avoid corrupting downstream pipes.
 
-use std::fmt;
 use std::io::{self, Read, Write};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -12,34 +11,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 use crate::config::{
-    ANTHROPIC_VERSION, EXIT_AUTH, EXIT_RUNTIME, EXIT_TIMEOUT, EXIT_TRANSIENT, Provider,
+    ANTHROPIC_VERSION, EXIT_AUTH, EXIT_RUNTIME, EXIT_TIMEOUT, EXIT_TRANSIENT, ExitError, Provider,
 };
 
 const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_RETRY_AFTER_SECS: u64 = 60;
 
-/// HTTP transport or status error mapped to an `llmutils` exit code.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HttpError {
-    /// Process exit code (`EXIT_AUTH`, `EXIT_TRANSIENT`, `EXIT_TIMEOUT`, or `EXIT_RUNTIME`).
-    pub code: u8,
-    /// Human-readable diagnostic message (error bodies truncated to 1024 chars).
-    pub message: String,
-}
-
-impl HttpError {
-    fn new(code: u8, message: impl Into<String>) -> Self {
-        Self { code, message: message.into() }
-    }
-}
-
-impl fmt::Display for HttpError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for HttpError {}
+/// HTTP transport or status error (alias for [`ExitError`]).
+pub type HttpError = ExitError;
 
 /// Synchronous HTTP client backed by `ureq` + `rustls` with `Retry-After` and jittered backoff.
 pub struct HttpClient {

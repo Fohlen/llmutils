@@ -73,34 +73,63 @@ impl Provider {
     }
 }
 
-/// Configuration or CLI validation error carrying a standardized exit code.
+/// Crate-wide error carrying a standardized Unix process exit code.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConfigError {
-    /// Process exit code (`EXIT_USAGE`, `EXIT_AUTH`, etc.).
+pub struct ExitError {
+    /// Process exit code (`EXIT_RUNTIME`, `EXIT_USAGE`, `EXIT_AUTH`, `EXIT_TRANSIENT`, or `EXIT_TIMEOUT`).
     pub code: u8,
     /// Human-readable error message for `stderr`.
     pub message: String,
 }
 
-impl ConfigError {
+impl ExitError {
+    /// Construct an [`ExitError`] with an explicit exit code.
+    pub fn new(code: u8, message: impl Into<String>) -> Self {
+        Self { code, message: message.into() }
+    }
+
+    /// Construct an [`EXIT_RUNTIME`] error.
+    pub fn runtime(message: impl Into<String>) -> Self {
+        Self::new(EXIT_RUNTIME, message)
+    }
+
     /// Construct an [`EXIT_USAGE`] error.
     pub fn usage(message: impl Into<String>) -> Self {
-        Self { code: EXIT_USAGE, message: message.into() }
+        Self::new(EXIT_USAGE, message)
     }
 
     /// Construct an [`EXIT_AUTH`] error.
     pub fn auth(message: impl Into<String>) -> Self {
-        Self { code: EXIT_AUTH, message: message.into() }
+        Self::new(EXIT_AUTH, message)
+    }
+
+    /// Construct an [`EXIT_TRANSIENT`] error.
+    pub fn transient(message: impl Into<String>) -> Self {
+        Self::new(EXIT_TRANSIENT, message)
+    }
+
+    /// Construct an [`EXIT_TIMEOUT`] error.
+    pub fn timeout(message: impl Into<String>) -> Self {
+        Self::new(EXIT_TIMEOUT, message)
     }
 }
 
-impl fmt::Display for ConfigError {
+impl fmt::Display for ExitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.message)
     }
 }
 
-impl std::error::Error for ConfigError {}
+impl std::error::Error for ExitError {}
+
+impl From<ExitError> for (u8, String) {
+    fn from(err: ExitError) -> Self {
+        (err.code, err.message)
+    }
+}
+
+/// Backward-compatible alias for [`ExitError`].
+pub type ConfigError = ExitError;
 
 /// Read an environment variable, returning `None` if unset or whitespace-only.
 pub fn env_non_empty(name: &str) -> Option<String> {
