@@ -153,11 +153,8 @@ fn to_jev_question(q: &Value) -> Value {
             json!({ "type": "choice", "instructions": instr, "criteria": Value::Object(criteria) })
         }
         Some("score") => {
-            let mut criteria = Map::new();
-            if let Some(arr) = q.get("levels").and_then(Value::as_array) {
-                for l in arr.iter().filter_map(Value::as_str) { criteria.insert(l.into(), json!(l)); }
-            }
-            json!({ "type": "score", "instructions": instr, "criteria": Value::Object(criteria) })
+            let criteria = q.get("levels").cloned().unwrap_or_else(|| json!([]));
+            json!({ "type": "score", "instructions": instr, "criteria": criteria })
         }
         _ => q.clone(),
     }
