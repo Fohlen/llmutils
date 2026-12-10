@@ -7,7 +7,6 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use crate::config::{ConfigError, EXIT_USAGE};
-use crate::openresponses::compile_openai_chat;
 use crate::request::ChatProtocol;
 
 pub struct CompiledRequest {
@@ -40,7 +39,7 @@ pub fn compile_request(
         .ok_or_else(|| ConfigError::usage("missing model: pass -m/--model, LLMUTILS_MODEL, or set 'model' in request"))?;
     match protocol {
         ChatProtocol::OpenAiResponses => Ok(openai::compile_responses(obj, &model, ov)),
-        ChatProtocol::OpenAiChat => compile_openai_chat(obj, &model, ov),
+        ChatProtocol::OpenAiChat => openai::compile_chat(obj, &model, ov),
         ChatProtocol::Anthropic => anthropic::compile_request(obj, &model, ov),
     }
 }

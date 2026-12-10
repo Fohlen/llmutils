@@ -4,7 +4,8 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::config::{ConfigError, EXIT_RUNTIME, EXIT_USAGE};
-use crate::providers::{CompiledRequest, RequestOverrides};
+use crate::providers::{CompiledRequest, RequestOverrides, json_schema_format, u32_field};
+use crate::tools::compile_openai_chat_tools;
 
 pub const DEFAULT_DECISION_MODEL: &str = "gpt-6-luna";
 
@@ -44,7 +45,54 @@ pub fn compile_responses(src: &Map<String, Value>, model: &str, ov: &RequestOver
     CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() }
 }
 
-pub(crate) fn input_to_messages(input: Option<&Value>) -> Result<Vec<Value>, ConfigError> {
+pub fn compile_chat(
+    src: &Map<String, Value>,
+    model: &str,
+    ov: &RequestOverrides,
+) -> Result<CompiledRequest, ConfigError> {
+    let mut messages = Vec::new();
+    let system = ov.system.as_deref().or_else(|| src.get("instructions").and_then(Value::as_str));
+    if let Some(sys) = system {
+        messages.push(json!({"role": "system", "content": sys}));
+    }
+    messages.extend(input_to_messages(src.get("input"))?);
+    let mut out = Map::new();
+    out.insert("model".into(), json!(model));
+    out.insert("messages".into(), Value::Array(messages));
+    out.insert("stream".into(), json!(ov.stream));
+    if ov.stream { out.insert("stream_options".into(), json!({"include_usage": true})); }
+    if let Some(t) = ov.temperature.or_else(|| src.get("temperature").and_then(Value::as_f64)) {
+        out.insert("temperature".into(), json!(t));
+    }
+    if let Some(m) = ov.max_tokens.or_else(|| u32_field(src, "max_output_tokens")) {
+        out.insert("max_tokens".into(), json!(m));
+    }
+    if let Some(effort) = src.get("reasoning").and_then(|r| r.get("effort")).and_then(Value::as_str) {
+        out.insert("reasoning_effort".into(), json!(effort));
+    }
+    if let Some(fmt) = json_schema_format(src) {
+        out.insert("response_format".into(), json!({
+            "type": "json_schema",
+            "json_schema": {
+                "name": fmt.get("name").cloned().unwrap_or_else(|| json!("response")),
+                "strict": fmt.get("strict").cloned().unwrap_or(Value::Bool(true)),
+                "schema": fmt.get("schema").cloned().unwrap_or_else(|| json!({})),
+            }
+        }));
+    }
+    if let Some(tools) = src.get("tools").and_then(Value::as_array) {
+        let compiled = compile_openai_chat_tools(tools);
+        if !compiled.is_empty() {
+            out.insert("tools".into(), Value::Array(compiled));
+        }
+    }
+    if let Some(tc) = src.get("tool_choice") {
+        out.insert("tool_choice".into(), tc.clone());
+    }
+    Ok(CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() })
+}
+
+fn input_to_messages(input: Option<&Value>) -> Result<Vec<Value>, ConfigError> {
     match input {
         Some(Value::String(s)) if !s.trim().is_empty() => Ok(vec![json!({"role": "user", "content": s})]),
         Some(Value::Array(items)) if !items.is_empty() => items.iter().map(item_to_message).collect(),
