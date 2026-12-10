@@ -11,7 +11,8 @@ use llmutils::config::{
 use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
 use llmutils::providers::{
-    ChatProtocol, ChatRequest, CompiledRequest, RequestOverrides, build_chat_body, compile_request,
+    ChatProtocol, ChatRequest, CompiledRequest, ReasoningEffort, RequestOverrides, build_chat_body,
+    compile_request,
 };
 
 const HELP: &str = "\
@@ -30,6 +31,7 @@ Options:
       --system-file <PATH>     Read system prompt from file
   -t, --temperature <FLOAT>    Sampling temperature
       --max-tokens <INT>       Max output tokens (default 4096 for anthropic)
+      --reasoning-effort <LVL> Reasoning effort: low | medium | high
       --request                Read Open Responses JSON request from stdin
       --no-stream              Disable SSE streaming (single raw JSON response)
       --timeout <SECS>         Request timeout in seconds [default: 120, env: LLMUTILS_TIMEOUT]
@@ -51,6 +53,7 @@ struct Args {
     system_file: Option<PathBuf>,
     temperature: Option<f64>,
     max_tokens: Option<u32>,
+    reasoning_effort: Option<ReasoningEffort>,
     request: bool,
     no_stream: bool,
     timeout: Option<u64>,
@@ -113,13 +116,26 @@ fn build_request(args: &Args, protocol: ChatProtocol, system: Option<String>) ->
     let model = args.model.clone().or_else(|| env_non_empty("LLMUTILS_MODEL"));
     if args.request {
         let raw = read_stdin_if_piped()?;
-        let ov = RequestOverrides { model, system, temperature: args.temperature, max_tokens: args.max_tokens, stream: !args.no_stream };
+        let ov = RequestOverrides {
+            model,
+            system,
+            temperature: args.temperature,
+            max_tokens: args.max_tokens,
+            reasoning_effort: args.reasoning_effort,
+            stream: !args.no_stream,
+        };
         return compile_request(protocol, &raw, &ov).map_err(cfg_err);
     }
     let model = model.ok_or_else(|| (EXIT_USAGE, "missing model: pass -m/--model or set LLMUTILS_MODEL".to_owned()))?;
     let prompt = resolve_prompt(&args.prompt_parts)?;
     let body = build_chat_body(protocol, &ChatRequest {
-        model, prompt, system, temperature: args.temperature, max_tokens: args.max_tokens, stream: !args.no_stream,
+        model,
+        prompt,
+        system,
+        temperature: args.temperature,
+        max_tokens: args.max_tokens,
+        reasoning_effort: args.reasoning_effort,
+        stream: !args.no_stream,
     });
     Ok(CompiledRequest { body, extra_headers: Vec::new() })
 }
@@ -163,26 +179,43 @@ fn parse_next_arg(parser: &mut lexopt::Parser, args: &mut Args) -> Result<Step, 
     match arg {
         Short('h') | Long("help") => return Ok(Step::Early(Action::Help)),
         Short('V') | Long("version") => return Ok(Step::Early(Action::Version)),
-        Short('p') | Long("provider") => args.provider = Some(next_str(parser)?),
-        Short('m') | Long("model") => args.model = Some(next_str(parser)?),
-        Long("base-url") => args.base_url = Some(next_str(parser)?),
-        Long("api-key-env") => args.api_key_env = Some(next_str(parser)?),
-        Long("api-key-file") => args.api_key_file = Some(PathBuf::from(next_str(parser)?)),
-        Short('s') | Long("system") => args.system = Some(next_str(parser)?),
-        Long("system-file") => args.system_file = Some(PathBuf::from(next_str(parser)?)),
-        Short('t') | Long("temperature") => args.temperature = Some(next_num(parser, "--temperature")?),
-        Long("max-tokens") => args.max_tokens = Some(next_num(parser, "--max-tokens")?),
-        Long("request") => args.request = true,
-        Long("no-stream") => args.no_stream = true,
-        Long("timeout") => args.timeout = Some(next_num(parser, "--timeout")?),
-        Long("retries") => args.retries = Some(next_num(parser, "--retries")?),
-        Long("allow-insecure-http") => args.allow_insecure_http = true,
-        Long("dry-run") => args.dry_run = true,
-        Short('v') | Long("verbose") => args.verbose = true,
+        Short('p') => args.provider = Some(next_str(parser)?),
+        Short('m') => args.model = Some(next_str(parser)?),
+        Short('s') => args.system = Some(next_str(parser)?),
+        Short('t') => args.temperature = Some(next_num(parser, "--temperature")?),
+        Short('v') => args.verbose = true,
+        Long(name) => {
+            let owned = name.to_owned();
+            parse_long_arg(&owned, parser, args)?;
+        }
         Value(val) => args.prompt_parts.push(val.string().map_err(|e| (EXIT_USAGE, e.to_string()))?),
         _ => return Err((EXIT_USAGE, arg.unexpected().to_string())),
     }
     Ok(Step::Continue)
+}
+
+fn parse_long_arg(name: &str, parser: &mut lexopt::Parser, args: &mut Args) -> Result<(), (u8, String)> {
+    match name {
+        "provider" => args.provider = Some(next_str(parser)?),
+        "model" => args.model = Some(next_str(parser)?),
+        "base-url" => args.base_url = Some(next_str(parser)?),
+        "api-key-env" => args.api_key_env = Some(next_str(parser)?),
+        "api-key-file" => args.api_key_file = Some(PathBuf::from(next_str(parser)?)),
+        "system" => args.system = Some(next_str(parser)?),
+        "system-file" => args.system_file = Some(PathBuf::from(next_str(parser)?)),
+        "temperature" => args.temperature = Some(next_num(parser, "--temperature")?),
+        "max-tokens" => args.max_tokens = Some(next_num(parser, "--max-tokens")?),
+        "reasoning-effort" => args.reasoning_effort = Some(ReasoningEffort::parse(&next_str(parser)?).map_err(cfg_err)?),
+        "request" => args.request = true,
+        "no-stream" => args.no_stream = true,
+        "timeout" => args.timeout = Some(next_num(parser, "--timeout")?),
+        "retries" => args.retries = Some(next_num(parser, "--retries")?),
+        "allow-insecure-http" => args.allow_insecure_http = true,
+        "dry-run" => args.dry_run = true,
+        "verbose" => args.verbose = true,
+        other => return Err((EXIT_USAGE, format!("invalid option '--{other}'"))),
+    }
+    Ok(())
 }
 
 fn next_str(parser: &mut lexopt::Parser) -> Result<String, (u8, String)> {

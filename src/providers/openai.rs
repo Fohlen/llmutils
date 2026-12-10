@@ -46,6 +46,7 @@ pub fn compile_responses(src: &Map<String, Value>, model: &str, ov: &RequestOver
     if let Some(sys) = &ov.system { out.insert("instructions".into(), json!(sys)); }
     if let Some(t) = ov.temperature { out.insert("temperature".into(), json!(t)); }
     if let Some(m) = ov.max_tokens { out.insert("max_output_tokens".into(), json!(m)); }
+    if let Some(e) = ov.reasoning_effort { out.insert("reasoning".into(), json!({"effort": e.as_str()})); }
     CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() }
 }
 
@@ -63,6 +64,7 @@ pub fn build_chat(req: &ChatRequest) -> Value {
     if req.stream { obj.insert("stream_options".into(), json!({"include_usage": true})); }
     if let Some(temp) = req.temperature { obj.insert("temperature".into(), json!(temp)); }
     if let Some(max) = req.max_tokens { obj.insert("max_tokens".into(), json!(max)); }
+    if let Some(e) = req.reasoning_effort { obj.insert("reasoning_effort".into(), json!(e.as_str())); }
     Value::Object(obj)
 }
 
@@ -75,6 +77,7 @@ pub fn build_responses(req: &ChatRequest) -> Value {
     if let Some(sys) = &req.system { obj.insert("instructions".into(), json!(sys)); }
     if let Some(temp) = req.temperature { obj.insert("temperature".into(), json!(temp)); }
     if let Some(max) = req.max_tokens { obj.insert("max_output_tokens".into(), json!(max)); }
+    if let Some(e) = req.reasoning_effort { obj.insert("reasoning".into(), json!({"effort": e.as_str()})); }
     Value::Object(obj)
 }
 
@@ -101,7 +104,11 @@ pub fn compile_chat(
     if let Some(m) = ov.max_tokens.or_else(|| u32_field(src, "max_output_tokens")) {
         out.insert("max_tokens".into(), json!(m));
     }
-    if let Some(effort) = src.get("reasoning").and_then(|r| r.get("effort")).and_then(Value::as_str) {
+    if let Some(effort) = ov
+        .reasoning_effort
+        .map(super::ReasoningEffort::as_str)
+        .or_else(|| src.get("reasoning").and_then(|r| r.get("effort")).and_then(Value::as_str))
+    {
         out.insert("reasoning_effort".into(), json!(effort));
     }
     if let Some(fmt) = json_schema_format(src) {

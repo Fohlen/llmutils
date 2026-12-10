@@ -16,7 +16,7 @@ pub mod openai;
 pub mod openresponses;
 pub mod request;
 
-pub use request::{ChatProtocol, ChatRequest, build_chat_body};
+pub use request::{ChatProtocol, ChatRequest, ReasoningEffort, build_chat_body};
 
 use std::path::Path;
 
@@ -43,6 +43,8 @@ pub struct RequestOverrides {
     pub temperature: Option<f64>,
     /// Max output tokens override (`--max-tokens`).
     pub max_tokens: Option<u32>,
+    /// Reasoning effort override (`--reasoning-effort`).
+    pub reasoning_effort: Option<ReasoningEffort>,
     /// Whether to request SSE streaming (`true` unless `--no-stream`).
     pub stream: bool,
 }

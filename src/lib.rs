@@ -49,6 +49,7 @@
 //!     system: None,
 //!     temperature: None,
 //!     max_tokens: None,
+//!     reasoning_effort: None,
 //!     stream: false,
 //! };
 //! let compiled = compile_request(

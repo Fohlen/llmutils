@@ -50,6 +50,53 @@ impl ChatProtocol {
     }
 }
 
+/// Reasoning effort level for thinking-capable models (`--reasoning-effort`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReasoningEffort {
+    /// Minimal reasoning effort.
+    Low,
+    /// Balanced reasoning effort.
+    Medium,
+    /// Maximum reasoning effort.
+    High,
+}
+
+impl ReasoningEffort {
+    /// Parse a CLI reasoning effort string (`low`, `medium`, `high`).
+    ///
+    /// # Errors
+    ///
+    /// Returns a usage [`ConfigError`] for unrecognized effort levels.
+    pub fn parse(value: &str) -> Result<Self, ConfigError> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            other => Err(ConfigError::usage(format!(
+                "unsupported reasoning effort '{other}' (expected 'low', 'medium', or 'high')"
+            ))),
+        }
+    }
+
+    /// Return the canonical lowercase wire string (`"low"`, `"medium"`, or `"high"`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+
+    /// Map the effort level to an Anthropic `thinking.budget_tokens` value.
+    pub fn anthropic_budget_tokens(self) -> u32 {
+        match self {
+            Self::Low => 1024,
+            Self::Medium => 4096,
+            Self::High => 16384,
+        }
+    }
+}
+
 /// Parameters for a simple single-turn `lchat` prompt (without `--request`).
 #[derive(Debug, Clone)]
 pub struct ChatRequest {
@@ -63,6 +110,8 @@ pub struct ChatRequest {
     pub temperature: Option<f64>,
     /// Optional maximum output tokens.
     pub max_tokens: Option<u32>,
+    /// Optional reasoning effort level.
+    pub reasoning_effort: Option<ReasoningEffort>,
     /// Whether to request SSE streaming.
     pub stream: bool,
 }
@@ -90,6 +139,7 @@ mod tests {
             system: Some("be brief".into()),
             temperature: Some(0.5),
             max_tokens: None,
+            reasoning_effort: None,
             stream,
         }
     }
@@ -121,5 +171,22 @@ mod tests {
         assert_eq!(v["max_tokens"], anthropic::DEFAULT_MAX_TOKENS);
         assert_eq!(v["system"], "be brief");
         assert_eq!(v["messages"][0]["content"], "hello");
+    }
+
+    #[test]
+    fn builds_reasoning_effort_for_all_protocols() {
+        let mut req = sample_req(false);
+        req.reasoning_effort = Some(ReasoningEffort::Medium);
+
+        let chat: Value = serde_json::from_str(&build_chat_body(ChatProtocol::OpenAiChat, &req)).unwrap();
+        assert_eq!(chat["reasoning_effort"], "medium");
+
+        let resp: Value = serde_json::from_str(&build_chat_body(ChatProtocol::OpenAiResponses, &req)).unwrap();
+        assert_eq!(resp["reasoning"]["effort"], "medium");
+
+        let anth: Value = serde_json::from_str(&build_chat_body(ChatProtocol::Anthropic, &req)).unwrap();
+        assert_eq!(anth["thinking"]["type"], "enabled");
+        assert_eq!(anth["thinking"]["budget_tokens"], 4096);
+        assert!(anth["max_tokens"].as_u64().unwrap() > 4096);
     }
 }

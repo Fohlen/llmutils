@@ -7,7 +7,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::config::ConfigError;
-use crate::providers::{ChatRequest, CompiledRequest, RequestOverrides, json_schema_format, u32_field};
+use crate::providers::{ChatRequest, CompiledRequest, ReasoningEffort, RequestOverrides, json_schema_format, u32_field};
 
 /// Default `max_tokens` required by Anthropic Messages when not explicitly specified.
 pub const DEFAULT_MAX_TOKENS: u32 = 4096;
@@ -16,12 +16,16 @@ const ANTHROPIC_STRUCTURED_BETA: &str = "structured-outputs-2025-11-13";
 /// Build a single-turn Anthropic `POST /v1/messages` JSON object from a [`ChatRequest`].
 pub fn build_chat(req: &ChatRequest) -> Value {
     let mut obj = Map::new();
+    let max_tokens = req.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
     obj.insert("model".into(), json!(req.model));
-    obj.insert("max_tokens".into(), json!(req.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS)));
+    obj.insert("max_tokens".into(), json!(max_tokens));
     obj.insert("messages".into(), json!([{"role": "user", "content": req.prompt}]));
     obj.insert("stream".into(), json!(req.stream));
     if let Some(sys) = &req.system { obj.insert("system".into(), json!(sys)); }
     if let Some(temp) = req.temperature { obj.insert("temperature".into(), json!(temp)); }
+    if let Some(effort) = req.reasoning_effort {
+        apply_thinking(&mut obj, max_tokens, effort);
+    }
     Value::Object(obj)
 }
 
@@ -44,6 +48,15 @@ pub fn compile_request(
     if let Some(t) = ov.temperature.or_else(|| src.get("temperature").and_then(Value::as_f64)) {
         out.insert("temperature".into(), json!(t));
     }
+    let effort = ov.reasoning_effort.or_else(|| {
+        src.get("reasoning")
+            .and_then(|r| r.get("effort"))
+            .and_then(Value::as_str)
+            .and_then(|s| ReasoningEffort::parse(s).ok())
+    });
+    if let Some(e) = effort {
+        apply_thinking(&mut out, max_tokens, e);
+    }
     let mut extra_headers = Vec::new();
     if let Some(fmt) = json_schema_format(src) {
         out.insert("output_config".into(), json!({
@@ -61,6 +74,14 @@ pub fn compile_request(
         }
     }
     Ok(CompiledRequest { body: Value::Object(out).to_string(), extra_headers })
+}
+
+fn apply_thinking(out: &mut Map<String, Value>, max_tokens: u32, effort: ReasoningEffort) {
+    let budget = effort.anthropic_budget_tokens();
+    if max_tokens <= budget {
+        out.insert("max_tokens".into(), json!(budget + 1024));
+    }
+    out.insert("thinking".into(), json!({ "type": "enabled", "budget_tokens": budget }));
 }
 
 fn input_to_messages(input: Option<&Value>) -> Result<Vec<Value>, ConfigError> {
