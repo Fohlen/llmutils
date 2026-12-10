@@ -1,6 +1,7 @@
 //! Core shared library for `llmutils` Unix-style LLM utilities.
 
 pub mod config;
+pub mod extract;
 pub mod http;
 pub mod models;
 pub mod request;
