@@ -1,9 +1,20 @@
+use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::path::Path;
 use std::process::Command;
 use std::thread;
 
-fn spawn_mock_server(responses: Vec<&'static str>) -> (String, thread::JoinHandle<Vec<String>>) {
+fn read_fixture(rel_path: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/testdata").join(rel_path);
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()))
+}
+
+fn http_ok_json(body: &str) -> String {
+    format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len())
+}
+
+fn spawn_mock_server(responses: Vec<String>) -> (String, thread::JoinHandle<Vec<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = thread::spawn(move || {
@@ -34,9 +45,8 @@ fn lmodels_cmd() -> Command {
 
 #[test]
 fn lists_openai_models_and_supports_openai_base_url() {
-    let body = r#"{"object":"list","data":[{"id":"gpt-4o"},{"id":"gpt-4o-mini"}]}"#;
-    let resp = Box::leak(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()).into_boxed_str());
-    let (base_url, handle) = spawn_mock_server(vec![resp]);
+    let body = read_fixture("models/openai.json");
+    let (base_url, handle) = spawn_mock_server(vec![http_ok_json(&body)]);
 
     let out = lmodels_cmd()
         .env("OPENAI_BASE_URL", &base_url)
@@ -53,9 +63,8 @@ fn lists_openai_models_and_supports_openai_base_url() {
 
 #[test]
 fn lists_anthropic_models_and_raw_passthrough() {
-    let body = r#"{"data":[{"type":"model","id":"claude-sonnet-4-5"}],"has_more":false}"#;
-    let resp = Box::leak(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()).into_boxed_str());
-    let (base_url, handle) = spawn_mock_server(vec![resp]);
+    let body = read_fixture("models/anthropic.json");
+    let (base_url, handle) = spawn_mock_server(vec![http_ok_json(&body)]);
 
     let out = lmodels_cmd()
         .args(["-p", "anthropic", "--base-url", &base_url, "--raw"])
@@ -64,7 +73,7 @@ fn lists_anthropic_models_and_raw_passthrough() {
         .unwrap();
 
     assert_eq!(out.status.code(), Some(0));
-    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), body);
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), body.trim());
     let reqs = handle.join().unwrap();
     let lower = reqs[0].to_ascii_lowercase();
     assert!(lower.contains("x-api-key: sk-ant-999"));
@@ -73,10 +82,9 @@ fn lists_anthropic_models_and_raw_passthrough() {
 
 #[test]
 fn retries_transient_503_and_respects_retry_after() {
-    let retry_resp = "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 0\r\nContent-Length: 4\r\n\r\nbusy";
-    let ok_body = r#"{"data":[{"id":"llama3.2"}]}"#;
-    let ok_resp = Box::leak(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{ok_body}", ok_body.len()).into_boxed_str());
-    let (base_url, handle) = spawn_mock_server(vec![retry_resp, ok_resp]);
+    let retry_resp = "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 0\r\nContent-Length: 4\r\n\r\nbusy".to_owned();
+    let ok_body = read_fixture("models/retry_ok.json");
+    let (base_url, handle) = spawn_mock_server(vec![retry_resp, http_ok_json(&ok_body)]);
 
     let out = lmodels_cmd()
         .args(["--base-url", &base_url, "--retries", "2"])
@@ -91,7 +99,7 @@ fn retries_transient_503_and_respects_retry_after() {
 
 #[test]
 fn fails_fast_on_401_and_redacts_dry_run() {
-    let unauth = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 7\r\n\r\nbad key";
+    let unauth = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 7\r\n\r\nbad key".to_owned();
     let (base_url, handle) = spawn_mock_server(vec![unauth]);
 
     let out = lmodels_cmd()
@@ -122,9 +130,8 @@ fn exits_with_usage_and_auth_codes_and_allows_public_models() {
     let bad_flag = lmodels_cmd().arg("--nope").output().unwrap();
     assert_eq!(bad_flag.status.code(), Some(2));
 
-    let body = r#"{"data":[{"id":"public-model"}]}"#;
-    let resp = Box::leak(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()).into_boxed_str());
-    let (base_url, handle) = spawn_mock_server(vec![resp]);
+    let body = read_fixture("models/public.json");
+    let (base_url, handle) = spawn_mock_server(vec![http_ok_json(&body)]);
     let ok = lmodels_cmd().args(["--base-url", &base_url]).output().unwrap();
     assert_eq!(ok.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&ok.stdout), "public-model\n");

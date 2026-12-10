@@ -1,0 +1,9 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "public-model",
+      "object": "model"
+    }
+  ]
+}
