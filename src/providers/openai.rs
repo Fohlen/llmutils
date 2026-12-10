@@ -1,3 +1,5 @@
+//! OpenAI wire-format compilers for Chat Completions, Responses, and Decisions.
+
 use std::fs;
 use std::path::Path;
 
@@ -6,8 +8,10 @@ use serde_json::{Map, Value, json};
 use crate::config::{ConfigError, EXIT_RUNTIME, EXIT_USAGE};
 use crate::providers::{ChatRequest, CompiledRequest, RequestOverrides, json_schema_format, u32_field};
 
+/// Default model used by `ldecide -p openai` when `-m`/`LDECIDE_MODEL` is unset.
 pub const DEFAULT_DECISION_MODEL: &str = "gpt-6-luna";
 
+/// Build an OpenAI `POST /v1/decisions` JSON payload from CLI questions and/or a questions file.
 pub fn build_decisions(
     model: &str,
     input: &str,
@@ -34,6 +38,7 @@ pub fn build_decisions(
     Ok(json!({ "model": model, "input": input, "questions": qs }).to_string())
 }
 
+/// Pass through an Open Responses document for `POST /v1/responses` with CLI overrides applied.
 pub fn compile_responses(src: &Map<String, Value>, model: &str, ov: &RequestOverrides) -> CompiledRequest {
     let mut out = src.clone();
     out.insert("model".into(), json!(model));
@@ -44,6 +49,7 @@ pub fn compile_responses(src: &Map<String, Value>, model: &str, ov: &RequestOver
     CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() }
 }
 
+/// Build a single-turn `POST /v1/chat/completions` JSON object from a [`ChatRequest`].
 pub fn build_chat(req: &ChatRequest) -> Value {
     let mut messages = Vec::new();
     if let Some(sys) = &req.system {
@@ -60,6 +66,7 @@ pub fn build_chat(req: &ChatRequest) -> Value {
     Value::Object(obj)
 }
 
+/// Build a single-turn `POST /v1/responses` JSON object from a [`ChatRequest`].
 pub fn build_responses(req: &ChatRequest) -> Value {
     let mut obj = Map::new();
     obj.insert("model".into(), json!(req.model));
@@ -71,6 +78,7 @@ pub fn build_responses(req: &ChatRequest) -> Value {
     Value::Object(obj)
 }
 
+/// Translate an Open Responses document into an OpenAI `POST /v1/chat/completions` payload.
 pub fn compile_chat(
     src: &Map<String, Value>,
     model: &str,

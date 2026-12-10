@@ -1,11 +1,19 @@
+//! Anthropic Messages wire-format compiler (`POST /v1/messages`).
+//!
+//! Translates Open Responses documents into Anthropic Messages payloads, including
+//! `output_config.format` + `anthropic-beta: structured-outputs-2025-11-13` for JSON
+//! Schemas, `tool_use`/`tool_result` blocks, and base64 `image`/`document` sources.
+
 use serde_json::{Map, Value, json};
 
 use crate::config::ConfigError;
 use crate::providers::{ChatRequest, CompiledRequest, RequestOverrides, json_schema_format, u32_field};
 
+/// Default `max_tokens` required by Anthropic Messages when not explicitly specified.
 pub const DEFAULT_MAX_TOKENS: u32 = 4096;
 const ANTHROPIC_STRUCTURED_BETA: &str = "structured-outputs-2025-11-13";
 
+/// Build a single-turn Anthropic `POST /v1/messages` JSON object from a [`ChatRequest`].
 pub fn build_chat(req: &ChatRequest) -> Value {
     let mut obj = Map::new();
     obj.insert("model".into(), json!(req.model));
@@ -17,6 +25,7 @@ pub fn build_chat(req: &ChatRequest) -> Value {
     Value::Object(obj)
 }
 
+/// Translate an Open Responses document into an Anthropic `POST /v1/messages` request.
 pub fn compile_request(
     src: &Map<String, Value>,
     model: &str,

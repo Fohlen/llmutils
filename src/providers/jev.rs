@@ -1,3 +1,9 @@
+//! TypeSafe Jev Decisions wire-format builder (`POST /decisions`).
+//!
+//! Maps `ldecide` CLI flags (`--predicate`, `--choice`, `--score`) into Jev's
+//! keyed `questions` object (`noul`, `choice` with object `criteria`, and `score`
+//! with ordered array `criteria`) and `state` input field.
+
 use std::fs;
 use std::path::Path;
 
@@ -5,8 +11,10 @@ use serde_json::{Map, Value, json};
 
 use crate::config::{EXIT_RUNTIME, EXIT_USAGE};
 
+/// Default model used by `ldecide -p jev` when `-m`/`LDECIDE_MODEL` is unset.
 pub const DEFAULT_DECISION_MODEL: &str = "typesafe/jev-latest";
 
+/// Build a TypeSafe Jev `POST /decisions` JSON payload from CLI questions and/or a questions file.
 pub fn build_decisions(
     model: &str,
     state: &str,

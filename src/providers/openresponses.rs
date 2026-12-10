@@ -1,9 +1,17 @@
+//! Canonical Open Responses JSON document builder.
+//!
+//! Used by `lmsg`, `lschema`, `ltools`, and `lattach` to compose provider-agnostic
+//! request objects following the Open Responses specification (`vendor/openresponses`).
+//! Plain text piped on stdin is wrapped verbatim without stripping trailing whitespace.
+
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
 const REQUEST_KEYS: &[&str] = &["input", "instructions", "text", "tools", "model", "reasoning"];
 
+/// Return `Some(map)` if `stdin_text` is a JSON object containing at least one
+/// recognized Open Responses top-level field.
 pub fn parse_existing_request(stdin_text: &str) -> Option<Map<String, Value>> {
     let trimmed = stdin_text.trim();
     if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(trimmed)
@@ -14,6 +22,7 @@ pub fn parse_existing_request(stdin_text: &str) -> Option<Map<String, Value>> {
     None
 }
 
+/// Parse an existing Open Responses JSON object or wrap plain text verbatim as `{"input": ...}`.
 pub fn parse_or_wrap_input(stdin_text: &str) -> Map<String, Value> {
     if stdin_text.trim().is_empty() {
         return Map::new();
@@ -26,6 +35,12 @@ pub fn parse_or_wrap_input(stdin_text: &str) -> Map<String, Value> {
     obj
 }
 
+/// Append a message item (or merge into `instructions` for `role == "system"`).
+///
+/// # Errors
+///
+/// Returns an error message if `role` is not one of `user`, `assistant`, `system`,
+/// or `developer`, or if an existing `input` field is neither a string nor an array.
 pub fn append_message(req: &mut Map<String, Value>, role: &str, text: &str) -> Result<(), String> {
     let normalized = role.trim().to_ascii_lowercase();
     if normalized == "system" {
@@ -67,6 +82,12 @@ fn ensure_input_array(req: &mut Map<String, Value>) -> Result<&mut Vec<Value>, S
         .ok_or_else(|| "existing 'input' field is not a string or array".to_owned())
 }
 
+/// Attach a `text.format` JSON Schema constraint to an Open Responses request object.
+///
+/// # Errors
+///
+/// Returns an error if `name` is invalid (must be 1..=64 `[a-zA-Z0-9_-]` chars)
+/// or if `schema` is not a JSON object.
 pub fn attach_json_schema(
     req: &mut Map<String, Value>,
     name: &str,
@@ -91,6 +112,7 @@ pub fn attach_json_schema(
     Ok(())
 }
 
+/// Derive a valid Open Responses schema name from a schema's `title` field or file stem.
 pub fn derive_schema_name(path: &Path, schema: &Value) -> String {
     let raw = schema
         .get("title")
