@@ -4,9 +4,10 @@ use std::process::ExitCode;
 
 use lexopt::prelude::*;
 use llmutils::config::{
-    ConfigError, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, Provider, env_non_empty, resolve_base_url,
-    resolve_optional_api_key,
+    ConfigError, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, Provider, env_first, env_non_empty,
+    resolve_base_url, resolve_optional_api_key,
 };
+use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
 use llmutils::models::extract_model_ids;
 
@@ -16,10 +17,11 @@ Usage: lmodels [OPTIONS]
 List available models from an OpenAI or Anthropic compatible /models endpoint.
 
 Options:
-  -p, --provider <openai|anthropic>  Provider protocol [env: LCHAT_PROVIDER]
-      --base-url <URL>               API base URL [env: LCHAT_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL]
+  -K, --flags <FILE>                 Load flags from file [env: LLMUTILS_FLAGS]
+  -p, --provider <openai|anthropic>  Provider protocol [env: LLMUTILS_PROVIDER]
+      --base-url <URL>               API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL]
       --api-key-env <VAR>            Env var containing API key
-      --api-key-file <PATH>          File containing API key [env: LCHAT_API_KEY_FILE]
+      --api-key-file <PATH>          File containing API key [env: LLMUTILS_API_KEY_FILE]
       --raw                          Print raw /models JSON response untouched
       --timeout <SECS>               Request timeout in seconds [default: 30]
       --retries <N>                  Max retries on transient errors [default: 3]
@@ -74,10 +76,10 @@ fn run() -> Result<(), (u8, String)> {
 }
 
 fn execute(args: Args) -> Result<(), (u8, String)> {
-    let provider_str = args.provider.or_else(|| env_non_empty("LCHAT_PROVIDER")).unwrap_or_else(|| "openai".to_owned());
+    let provider_str = args.provider.or_else(|| env_first(&["LLMUTILS_PROVIDER", "LCHAT_PROVIDER"])).unwrap_or_else(|| "openai".to_owned());
     let provider = Provider::parse(&provider_str).map_err(cfg_err)?;
     let base_url = resolve_base_url(provider, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
-    let key_file = args.api_key_file.or_else(|| env_non_empty("LCHAT_API_KEY_FILE").map(PathBuf::from));
+    let key_file = args.api_key_file.or_else(|| env_first(&["LLMUTILS_API_KEY_FILE", "LCHAT_API_KEY_FILE"]).map(PathBuf::from));
     let api_key = resolve_optional_api_key(provider, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = format!("{base_url}/models");
     let headers = provider_headers(provider, api_key.as_deref());
@@ -85,8 +87,8 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
         eprint!("{}", format_dry_run("GET", &url, &headers, None));
         return Ok(());
     }
-    let timeout = args.timeout.or_else(|| parse_env_num("LCHAT_TIMEOUT")).unwrap_or(30);
-    let retries = args.retries.or_else(|| parse_env_num("LCHAT_RETRIES")).unwrap_or(3);
+    let timeout = args.timeout.or_else(|| parse_env_num(&["LLMUTILS_TIMEOUT", "LCHAT_TIMEOUT"])).unwrap_or(30);
+    let retries = args.retries.or_else(|| parse_env_num(&["LLMUTILS_RETRIES", "LCHAT_RETRIES"])).unwrap_or(3);
     let body = HttpClient::new(timeout, retries, args.verbose)
         .get_text(&url, &headers)
         .map_err(|e| (e.code, e.message))?;
@@ -109,7 +111,7 @@ fn write_output(body: &str, raw: bool) -> Result<(), (u8, String)> {
 }
 
 fn parse_args() -> Result<Action, (u8, String)> {
-    let mut parser = lexopt::Parser::from_env();
+    let mut parser = lexopt::Parser::from_iter(expand_env_args().map_err(cfg_err)?);
     let mut args = Args::default();
     loop {
         match parse_next_arg(&mut parser, &mut args)? {
@@ -150,8 +152,8 @@ fn next_num<T: std::str::FromStr>(parser: &mut lexopt::Parser, flag: &str) -> Re
     next_str(parser)?.parse::<T>().map_err(|_| (EXIT_USAGE, format!("invalid numeric value for {flag}")))
 }
 
-fn parse_env_num<T: std::str::FromStr>(name: &str) -> Option<T> {
-    env_non_empty(name)?.parse::<T>().ok()
+fn parse_env_num<T: std::str::FromStr>(names: &[&str]) -> Option<T> {
+    env_first(names)?.parse::<T>().ok()
 }
 
 fn cfg_err(err: ConfigError) -> (u8, String) {

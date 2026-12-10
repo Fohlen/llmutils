@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use lexopt::prelude::*;
 use llmutils::config::{
-    ConfigError, EXIT_OK, EXIT_USAGE, Provider, env_non_empty, resolve_base_url,
+    ConfigError, EXIT_OK, EXIT_USAGE, Provider, env_first, env_non_empty, resolve_base_url,
     resolve_optional_api_key,
 };
 use llmutils::flags::expand_env_args;
@@ -17,11 +17,11 @@ Usage: lembed [OPTIONS] [TEXT...]
 Send text (stdin and/or args) to an OpenAI-compatible /embeddings endpoint and write raw JSON to stdout.
 
 Options:
-  -K, --flags <FILE>           Load flags from file [env: LCHAT_FLAGS]
-  -m, --model <MODEL>          Embedding model ID [env: LEMBED_MODEL, LCHAT_MODEL]
-      --base-url <URL>         API base URL [env: LCHAT_BASE_URL, OPENAI_BASE_URL]
+  -K, --flags <FILE>           Load flags from file [env: LLMUTILS_FLAGS]
+  -m, --model <MODEL>          Embedding model ID [env: LEMBED_MODEL, LLMUTILS_MODEL]
+      --base-url <URL>         API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL]
       --api-key-env <VAR>      Env var containing API key
-      --api-key-file <PATH>    File containing API key [env: LCHAT_API_KEY_FILE]
+      --api-key-file <PATH>    File containing API key [env: LLMUTILS_API_KEY_FILE]
       --dimensions <N>         Output vector dimensions (optional)
       --encoding-format <FMT>  float | base64 (optional)
       --lines                  Split stdin lines into a batch input array
@@ -73,11 +73,11 @@ fn run() -> Result<(), (u8, String)> {
 }
 
 fn execute(args: Args) -> Result<(), (u8, String)> {
-    let model = args.model.or_else(|| env_non_empty("LEMBED_MODEL")).or_else(|| env_non_empty("LCHAT_MODEL"))
+    let model = args.model.or_else(|| env_first(&["LEMBED_MODEL", "LLMUTILS_MODEL", "LCHAT_MODEL"]))
         .ok_or_else(|| (EXIT_USAGE, "missing model: pass -m/--model or set LEMBED_MODEL".to_owned()))?;
     let input = resolve_input(&args.text_parts, args.lines)?;
     let base_url = resolve_base_url(Provider::OpenAi, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
-    let key_file = args.api_key_file.or_else(|| env_non_empty("LCHAT_API_KEY_FILE").map(PathBuf::from));
+    let key_file = args.api_key_file.or_else(|| env_first(&["LLMUTILS_API_KEY_FILE", "LCHAT_API_KEY_FILE"]).map(PathBuf::from));
     let api_key = resolve_optional_api_key(Provider::OpenAi, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = format!("{base_url}/embeddings");
     let headers = provider_headers(Provider::OpenAi, api_key.as_deref());
@@ -86,8 +86,8 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
         eprint!("{}", format_dry_run("POST", &url, &headers, Some(&body)));
         return Ok(());
     }
-    let timeout = args.timeout.or_else(|| parse_env_num("LCHAT_TIMEOUT")).unwrap_or(60);
-    let retries = args.retries.or_else(|| parse_env_num("LCHAT_RETRIES")).unwrap_or(3);
+    let timeout = args.timeout.or_else(|| parse_env_num(&["LLMUTILS_TIMEOUT", "LCHAT_TIMEOUT"])).unwrap_or(60);
+    let retries = args.retries.or_else(|| parse_env_num(&["LLMUTILS_RETRIES", "LCHAT_RETRIES"])).unwrap_or(3);
     let mut stdout = io::stdout().lock();
     HttpClient::new(timeout, retries, args.verbose)
         .post_json_stream(&url, &headers, &body, &mut stdout)
@@ -172,8 +172,8 @@ fn next_num<T: std::str::FromStr>(parser: &mut lexopt::Parser, flag: &str) -> Re
     next_str(parser)?.parse::<T>().map_err(|_| (EXIT_USAGE, format!("invalid numeric value for {flag}")))
 }
 
-fn parse_env_num<T: std::str::FromStr>(name: &str) -> Option<T> {
-    env_non_empty(name)?.parse::<T>().ok()
+fn parse_env_num<T: std::str::FromStr>(names: &[&str]) -> Option<T> {
+    env_first(names)?.parse::<T>().ok()
 }
 
 fn cfg_err(err: ConfigError) -> (u8, String) { (err.code, err.message) }

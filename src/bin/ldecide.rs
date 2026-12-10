@@ -5,8 +5,8 @@ use std::process::ExitCode;
 
 use lexopt::prelude::*;
 use llmutils::config::{
-    ConfigError, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, Provider, env_non_empty, resolve_base_url,
-    resolve_optional_api_key,
+    ConfigError, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, Provider, env_first, env_non_empty,
+    resolve_base_url, resolve_optional_api_key,
 };
 use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
@@ -21,12 +21,12 @@ Usage: ldecide [OPTIONS] [TEXT...]
 Evaluate predicate, choice, or score questions via POST /decisions and write raw JSON to stdout.
 
 Options:
-  -K, --flags <FILE>                  Load flags from file [env: LCHAT_FLAGS]
+  -K, --flags <FILE>                  Load flags from file [env: LLMUTILS_FLAGS]
   -p, --provider <openai|jev>         Decision wire format [default: openai, env: LDECIDE_PROVIDER]
   -m, --model <MODEL>                 Decision model [env: LDECIDE_MODEL]
-      --base-url <URL>                API base URL [env: LCHAT_BASE_URL, OPENAI_BASE_URL]
+      --base-url <URL>                API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL]
       --api-key-env <VAR>             Env var containing API key
-      --api-key-file <PATH>           File containing API key [env: LCHAT_API_KEY_FILE]
+      --api-key-file <PATH>           File containing API key [env: LLMUTILS_API_KEY_FILE]
       --predicate <INSTRUCTIONS>      Add a predicate / noul probability question
       --choice <A,B,...> <INSTR>      Add a choice question (comma-separated options)
       --score <L1,L2,...> <INSTR>     Add a score question (comma-separated levels)
@@ -87,7 +87,7 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
     let input = resolve_input(&args.text_parts)?;
     let body = build_decision_body(&proto, &model, &input, &args.questions, args.questions_file.as_deref())?;
     let base_url = resolve_base_url(Provider::OpenAi, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
-    let key_file = args.api_key_file.or_else(|| env_non_empty("LCHAT_API_KEY_FILE").map(PathBuf::from));
+    let key_file = args.api_key_file.or_else(|| env_first(&["LLMUTILS_API_KEY_FILE", "LCHAT_API_KEY_FILE"]).map(PathBuf::from));
     let api_key = resolve_optional_api_key(Provider::OpenAi, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = format!("{base_url}/decisions");
     let headers = provider_headers(Provider::OpenAi, api_key.as_deref());
@@ -95,8 +95,8 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
         eprint!("{}", format_dry_run("POST", &url, &headers, Some(&body)));
         return Ok(());
     }
-    let timeout = args.timeout.or_else(|| parse_env_num("LCHAT_TIMEOUT")).unwrap_or(60);
-    let retries = args.retries.or_else(|| parse_env_num("LCHAT_RETRIES")).unwrap_or(3);
+    let timeout = args.timeout.or_else(|| parse_env_num(&["LLMUTILS_TIMEOUT", "LCHAT_TIMEOUT"])).unwrap_or(60);
+    let retries = args.retries.or_else(|| parse_env_num(&["LLMUTILS_RETRIES", "LCHAT_RETRIES"])).unwrap_or(3);
     let mut stdout = io::stdout().lock();
     HttpClient::new(timeout, retries, args.verbose)
         .post_json_stream(&url, &headers, &body, &mut stdout)
@@ -249,5 +249,5 @@ fn next_str(p: &mut lexopt::Parser) -> Result<String, (u8, String)> {
 fn next_num<T: std::str::FromStr>(p: &mut lexopt::Parser, flag: &str) -> Result<T, (u8, String)> {
     next_str(p)?.parse::<T>().map_err(|_| (EXIT_USAGE, format!("invalid numeric value for {flag}")))
 }
-fn parse_env_num<T: std::str::FromStr>(name: &str) -> Option<T> { env_non_empty(name)?.parse::<T>().ok() }
+fn parse_env_num<T: std::str::FromStr>(names: &[&str]) -> Option<T> { env_first(names)?.parse::<T>().ok() }
 fn cfg_err(err: ConfigError) -> (u8, String) { (err.code, err.message) }

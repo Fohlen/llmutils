@@ -2,7 +2,7 @@ use std::io::{self, IsTerminal, Read, Write};
 use std::process::ExitCode;
 
 use lexopt::prelude::*;
-use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, env_non_empty};
+use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, env_first};
 use llmutils::flags::render_model_flags;
 
 const HELP: &str = "\
@@ -44,11 +44,10 @@ fn run() -> Result<(), (u8, String)> {
         Action::Run(a) => a,
     };
     let model = args.model.ok_or_else(|| (EXIT_USAGE, "missing <MODEL>".to_owned()))?;
-    let provider = args.provider.or_else(|| env_non_empty("LCHAT_PROVIDER"));
+    let provider = args.provider.or_else(|| env_first(&["LLMUTILS_PROVIDER", "LCHAT_PROVIDER"]));
     let base_url = args
         .base_url
-        .or_else(|| env_non_empty("LCHAT_BASE_URL"))
-        .or_else(|| env_non_empty("OPENAI_BASE_URL"));
+        .or_else(|| env_first(&["LLMUTILS_BASE_URL", "LCHAT_BASE_URL", "OPENAI_BASE_URL"]));
     let stdin_json = read_stdin_if_piped()?;
     let json_opt = (!stdin_json.trim().is_empty()).then_some(stdin_json.as_str());
     let rendered = render_model_flags(json_opt, &model, provider.as_deref(), base_url.as_deref())
