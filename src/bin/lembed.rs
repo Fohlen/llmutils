@@ -116,9 +116,9 @@ fn resolve_input(parts: &[String], lines_mode: bool) -> Result<Value, (u8, Strin
     let arg_text = parts.join(" ");
     match (stdin.trim().is_empty(), arg_text.trim().is_empty()) {
         (true, true) => Err((EXIT_USAGE, "missing input: pass text arguments or pipe via stdin".to_owned())),
-        (false, true) => Ok(json!(stdin.trim_end())),
+        (false, true) => Ok(json!(stdin)),
         (true, false) => Ok(json!(arg_text)),
-        (false, false) => Ok(json!(format!("{}\n\n{arg_text}", stdin.trim_end()))),
+        (false, false) => Ok(json!(format!("{stdin}\n\n{arg_text}"))),
     }
 }
 

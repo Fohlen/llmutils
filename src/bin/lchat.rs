@@ -128,16 +128,16 @@ fn resolve_prompt(parts: &[String]) -> Result<String, (u8, String)> {
     let arg_text = parts.join(" ");
     match (stdin_text.trim().is_empty(), arg_text.trim().is_empty()) {
         (true, true) => Err((EXIT_USAGE, "missing prompt: pass arguments or pipe via stdin".to_owned())),
-        (false, true) => Ok(stdin_text.trim_end().to_owned()),
+        (false, true) => Ok(stdin_text),
         (true, false) => Ok(arg_text),
-        (false, false) => Ok(format!("{}\n\n{arg_text}", stdin_text.trim_end())),
+        (false, false) => Ok(format!("{stdin_text}\n\n{arg_text}")),
     }
 }
 
 fn resolve_system(inline: Option<String>, file: Option<&Path>) -> Result<Option<String>, (u8, String)> {
     if let Some(path) = file {
         let text = fs::read_to_string(path).map_err(|e| (EXIT_USAGE, format!("failed reading '{}': {e}", path.display())))?;
-        return Ok(Some(text.trim_end().to_owned()));
+        return Ok(Some(text));
     }
     Ok(inline.or_else(|| env_non_empty("LLMUTILS_SYSTEM")))
 }

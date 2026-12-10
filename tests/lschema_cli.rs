@@ -30,7 +30,7 @@ fn wraps_plain_text_with_openresponses_json_schema() {
     let out = run_lschema(&[&path], "Alice is 30\n");
     assert_eq!(out.status.code(), Some(0));
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(v["input"], "Alice is 30");
+    assert_eq!(v["input"], "Alice is 30\n");
     assert_eq!(v["text"]["format"]["type"], "json_schema");
     assert_eq!(v["text"]["format"]["name"], "person");
     assert_eq!(v["text"]["format"]["strict"], true);

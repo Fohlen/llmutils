@@ -145,7 +145,7 @@ fn pipes_multi_megabyte_codebase_concurrently_without_truncation() {
     let stderr = String::from_utf8_lossy(&dry.stderr);
     let body = stderr.split("\n\n").nth(1).expect("dry-run JSON body");
     let parsed: serde_json::Value = serde_json::from_str(body).unwrap();
-    assert_eq!(parsed["messages"][0]["content"].as_str().unwrap(), multi.trim_end());
+    assert_eq!(parsed["messages"][0]["content"].as_str().unwrap(), multi.as_str());
 
     // 2. Concurrent multi-MiB full pipeline over real HTTP
     let server = MockServer::start();

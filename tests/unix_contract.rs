@@ -100,21 +100,24 @@ fn preserves_quoting_shell_traps_and_raw_json_literally() {
 }
 
 #[test]
-fn trims_trailing_stdin_newlines_consistently_across_transports() {
-    let input = b"hello world\n\n";
-    let checks: &[(&str, &[&str], &str)] = &[
+fn preserves_stdin_verbatim_across_binaries() {
+    let input = "fn main() {\n    \n";
+    let dry_checks: &[(&str, &[&str], &str)] = &[
         (env!("CARGO_BIN_EXE_lchat"), &["--dry-run", "-m", "gpt-4o"], "/messages/0/content"),
         (env!("CARGO_BIN_EXE_lembed"), &["--dry-run", "-m", "text-embedding-3-small"], "/input"),
         (env!("CARGO_BIN_EXE_ldecide"), &["--dry-run", "--predicate", "ok?"], "/input"),
     ];
-    for (bin, args, pointer) in checks {
-        let out = run_with_bytes(bin, args, input);
+    for (bin, args, pointer) in dry_checks {
+        let out = run_with_bytes(bin, args, input.as_bytes());
         assert_eq!(out.status.code(), Some(0), "{bin} stderr: {}", String::from_utf8_lossy(&out.stderr));
         let stderr = String::from_utf8_lossy(&out.stderr);
         let body = stderr.split("\n\n").nth(1).expect("dry-run JSON body");
         let v: serde_json::Value = serde_json::from_str(body).unwrap();
-        assert_eq!(v.pointer(pointer).and_then(|s| s.as_str()), Some("hello world"), "{bin} mismatch");
+        assert_eq!(v.pointer(pointer).and_then(|s| s.as_str()), Some(input), "{bin} modified stdin");
     }
+    let msg = run_with_bytes(env!("CARGO_BIN_EXE_lmsg"), &[], input.as_bytes());
+    let msg_json: serde_json::Value = serde_json::from_slice(&msg.stdout).unwrap();
+    assert_eq!(msg_json["input"][0]["content"][0]["text"], input);
 }
 
 fn read_http_req(stream: &mut TcpStream) {

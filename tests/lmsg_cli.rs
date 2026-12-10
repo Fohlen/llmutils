@@ -58,7 +58,7 @@ fn accepts_plain_stdin_and_rejects_bad_role_or_empty() {
     let from_stdin = run_lmsg(&["-r", "system"], Some("Act as a reviewer.\n"));
     assert_eq!(from_stdin.status.code(), Some(0));
     let v: Value = serde_json::from_slice(&from_stdin.stdout).unwrap();
-    assert_eq!(v["instructions"], "Act as a reviewer.");
+    assert_eq!(v["instructions"], "Act as a reviewer.\n");
 
     assert_eq!(run_lmsg(&["-r", "wizard", "hi"], None).status.code(), Some(2));
     assert_eq!(run_lmsg(&[], None).status.code(), Some(2));

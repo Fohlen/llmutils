@@ -41,7 +41,7 @@ pub fn parse_or_wrap_input(stdin_text: &str) -> Map<String, Value> {
         return obj;
     }
     let mut obj = Map::new();
-    obj.insert("input".into(), Value::String(stdin_text.trim_end().to_owned()));
+    obj.insert("input".into(), Value::String(stdin_text.to_owned()));
     obj
 }
 
@@ -371,7 +371,7 @@ mod tests {
     #[test]
     fn wraps_plain_text_and_preserves_existing_request() {
         let wrapped = parse_or_wrap_input("Alice is 30\n");
-        assert_eq!(wrapped.get("input"), Some(&json!("Alice is 30")));
+        assert_eq!(wrapped.get("input"), Some(&json!("Alice is 30\n")));
 
         let existing = parse_or_wrap_input(r#"{"instructions":"be brief","input":"hi"}"#);
         assert_eq!(existing.get("instructions"), Some(&json!("be brief")));

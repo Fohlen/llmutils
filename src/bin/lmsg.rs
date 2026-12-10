@@ -59,7 +59,7 @@ fn resolve_inputs(args: &Args, stdin_text: &str) -> Result<(Map<String, Value>, 
     let explicit = if let Some(path) = &args.file {
         let s = fs::read_to_string(path)
             .map_err(|e| (EXIT_RUNTIME, format!("failed reading '{}': {e}", path.display())))?;
-        Some(s.trim_end().to_owned())
+        Some(s)
     } else if !args.text_parts.is_empty() {
         Some(args.text_parts.join(" "))
     } else {
@@ -72,7 +72,7 @@ fn resolve_inputs(args: &Args, stdin_text: &str) -> Result<(Map<String, Value>, 
     if parse_existing_request(stdin_text).is_some() || stdin_text.trim().is_empty() {
         return Err((EXIT_USAGE, "missing message text: pass arguments, -f/--file, or plain text via stdin".to_owned()));
     }
-    Ok((Map::new(), stdin_text.trim_end().to_owned()))
+    Ok((Map::new(), stdin_text.to_owned()))
 }
 
 fn write_json(val: &Value, pretty: bool) -> Result<(), (u8, String)> {

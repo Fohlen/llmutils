@@ -170,9 +170,9 @@ fn resolve_input(parts: &[String]) -> Result<String, (u8, String)> {
     let arg_text = parts.join(" ");
     match (stdin.trim().is_empty(), arg_text.trim().is_empty()) {
         (true, true) => Err((EXIT_USAGE, "missing input: pass text arguments or pipe via stdin".to_owned())),
-        (false, true) => Ok(stdin.trim_end().to_owned()),
+        (false, true) => Ok(stdin),
         (true, false) => Ok(arg_text),
-        (false, false) => Ok(format!("{}\n\n{arg_text}", stdin.trim_end())),
+        (false, false) => Ok(format!("{stdin}\n\n{arg_text}")),
     }
 }
 
