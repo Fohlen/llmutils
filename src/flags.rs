@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::config::{ConfigError, env_non_empty};
+use crate::config::{ConfigError, env_first};
 
 pub fn parse_flags_file(path: &Path) -> Result<Vec<String>, ConfigError> {
     let content = fs::read_to_string(path)
@@ -32,7 +32,8 @@ pub fn expand_env_args() -> Result<Vec<String>, ConfigError> {
     let mut iter = std::env::args();
     let bin = iter.next().unwrap_or_default();
     let raw: Vec<String> = iter.collect();
-    let mut expanded = expand_cli_args(&raw, env_non_empty("LCHAT_FLAGS").map(PathBuf::from))?;
+    let env_file = env_first(&["LLMUTILS_FLAGS", "LCHAT_FLAGS"]).map(PathBuf::from);
+    let mut expanded = expand_cli_args(&raw, env_file)?;
     expanded.insert(0, bin);
     Ok(expanded)
 }

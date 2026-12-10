@@ -81,6 +81,10 @@ pub fn env_non_empty(name: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+pub fn env_first(names: &[&str]) -> Option<String> {
+    names.iter().find_map(|n| env_non_empty(n))
+}
+
 pub fn resolve_base_url<F>(
     provider: Provider,
     explicit: Option<&str>,
@@ -92,6 +96,7 @@ where
 {
     let raw = explicit
         .map(str::to_owned)
+        .or_else(|| lookup_env("LLMUTILS_BASE_URL"))
         .or_else(|| lookup_env("LCHAT_BASE_URL"))
         .or_else(|| lookup_env(provider.default_base_url_env()))
         .unwrap_or_else(|| provider.default_base_url().to_owned());
@@ -160,7 +165,9 @@ where
             .ok_or_else(|| ConfigError::auth(format!("API key env var '{var}' is not set or empty")));
     }
     let fallback = provider.default_api_key_env();
-    Ok(lookup_env("LCHAT_API_KEY").or_else(|| lookup_env(fallback)))
+    Ok(lookup_env("LLMUTILS_API_KEY")
+        .or_else(|| lookup_env("LCHAT_API_KEY"))
+        .or_else(|| lookup_env(fallback)))
 }
 
 pub fn resolve_api_key<F>(
@@ -175,7 +182,7 @@ where
     let fallback = provider.default_api_key_env();
     resolve_optional_api_key(provider, key_env, key_file, lookup_env)?.ok_or_else(|| {
         ConfigError::auth(format!(
-            "missing API key: set LCHAT_API_KEY or {fallback}, or pass --api-key-file"
+            "missing API key: set LLMUTILS_API_KEY or {fallback}, or pass --api-key-file"
         ))
     })
 }
@@ -213,12 +220,13 @@ mod tests {
     #[test]
     fn resolves_api_key_precedence() {
         let env = |name: &str| match name {
+            "LLMUTILS_API_KEY" => Some("llmutils-key".to_owned()),
             "LCHAT_API_KEY" => Some("shared-key".to_owned()),
             "OPENAI_API_KEY" => Some("openai-key".to_owned()),
             "CUSTOM_KEY" => Some("custom-key".to_owned()),
             _ => None,
         };
-        assert_eq!(resolve_api_key(Provider::OpenAi, None, None, env).unwrap(), "shared-key");
+        assert_eq!(resolve_api_key(Provider::OpenAi, None, None, env).unwrap(), "llmutils-key");
         assert_eq!(resolve_api_key(Provider::OpenAi, Some("CUSTOM_KEY"), None, env).unwrap(), "custom-key");
         assert_eq!(resolve_api_key(Provider::Anthropic, None, None, |_| None).unwrap_err().code, EXIT_AUTH);
     }

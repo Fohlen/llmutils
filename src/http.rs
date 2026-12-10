@@ -222,7 +222,7 @@ fn classify_transport_error(err: ureq::Error) -> AttemptErr {
 }
 
 fn classify_http_status(status: u16, body: &str, retry_after: Option<Duration>) -> AttemptErr {
-    let snippet: String = body.trim().chars().take(240).collect();
+    let snippet: String = body.trim().chars().take(1024).collect();
     let msg = format!("HTTP {status}: {snippet}");
     match status {
         401 | 403 => AttemptErr::Fatal(HttpError::new(EXIT_AUTH, msg)),
