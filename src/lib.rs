@@ -3,5 +3,6 @@
 pub mod config;
 pub mod extract;
 pub mod http;
+pub mod meta;
 pub mod models;
 pub mod request;
