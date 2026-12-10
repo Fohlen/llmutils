@@ -27,9 +27,11 @@ fn generates_flags_from_models_json_and_feeds_lchat_k() {
     assert!(flags_text.contains("--provider openai-chat"));
     assert!(flags_text.contains("--base-url https://api.edenai.run/v3"));
     assert!(flags_text.contains("--model gemini-4-neon"));
+    assert!(flags_text.contains("# --reasoning-effort medium"));
 
     let tmp_path = std::env::temp_dir().join(format!("llmutils_test_{}.flags", std::process::id()));
-    fs::write(&tmp_path, flags_text.as_bytes()).unwrap();
+    let enabled_flags = flags_text.replace("# --reasoning-effort medium", "--reasoning-effort medium");
+    fs::write(&tmp_path, enabled_flags.as_bytes()).unwrap();
 
     let dry = Command::new(env!("CARGO_BIN_EXE_lchat"))
         .args(["-K", tmp_path.to_str().unwrap(), "--dry-run", "hello"])
@@ -43,6 +45,7 @@ fn generates_flags_from_models_json_and_feeds_lchat_k() {
     let stderr = String::from_utf8_lossy(&dry.stderr);
     assert!(stderr.contains("POST https://api.edenai.run/v3/chat/completions"));
     assert!(stderr.contains("\"model\":\"gemini-4-neon\""));
+    assert!(stderr.contains("\"reasoning_effort\":\"medium\""));
 
     let overridden = Command::new(env!("CARGO_BIN_EXE_lchat"))
         .args(["--dry-run", "-m", "override-model", "hello"])

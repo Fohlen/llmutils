@@ -109,6 +109,13 @@ pub fn render_model_flags(
     if let Some(n) = max_out {
         out.push_str(&format!("# --max-tokens {n}\n"));
     }
+    let supports_reasoning = entry
+        .as_ref()
+        .and_then(|m| m.pointer("/capabilities/supports_reasoning").and_then(Value::as_bool))
+        .unwrap_or(true);
+    if supports_reasoning {
+        out.push_str("# --reasoning-effort medium\n");
+    }
     out.push_str("# --temperature 0.2\n");
     Ok(out)
 }
