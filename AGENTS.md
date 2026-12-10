@@ -12,6 +12,7 @@ Follow the `atomic-commits` skill (`.agents/skills/atomic-commits/SKILL.md`):
 - **200 LOC max per change**: Every commit/change must be at most 200 lines of diff. If a task would exceed 200 LOC, split it along a natural seam into sequential, independently valid commits.
 - **Always valid, no dead code**: Every commit must build cleanly, pass all checks, and introduce no unreachable code, unused imports, or half-wired features.
 - **Stop and ask on ambiguity**: If requirements, interfaces, or design trade-offs are ambiguous, stop and ask the user before implementing.
+- **No tagging without sign-off**: Never create git tags or bump release versions without explicit user sign-off.
 
 ## Complexity Limits
 
