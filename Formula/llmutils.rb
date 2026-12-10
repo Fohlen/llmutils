@@ -1,9 +1,8 @@
 class Llmutils < Formula
   desc "Small, focused, composable Unix utilities for interacting with LLMs"
   homepage "https://github.com/Fohlen/llmutils"
-  # TODO: update sha256 once the v0.7.0 release tarball is published
   url "https://github.com/Fohlen/llmutils/archive/refs/tags/v0.7.0.tar.gz"
-  sha256 "REPLACE_WITH_TARBALL_SHA256"
+  sha256 "b8d119f9ed25b687f08801c2fea2fc8168fe4de9d7bba03890fdbe02fd28412f"
   license "MIT"
 
   depends_on "pandoc" => :build

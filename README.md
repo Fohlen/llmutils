@@ -27,7 +27,53 @@ lattach "$pdf" \
 
 ## Installation
 
-(this section needs to be filled)
+### Pre-built binaries (macOS & Linux)
+
+Download the tarball for your platform from [GitHub Releases](https://github.com/Fohlen/llmutils/releases) (includes compiled binaries and man pages):
+
+```bash
+# Example: macOS Apple Silicon (see Releases for Linux x86_64/arm64 and macOS x86_64)
+curl -sSL https://github.com/Fohlen/llmutils/releases/latest/download/llmutils-v0.7.0-aarch64-apple-darwin.tar.gz | tar -xz
+sudo cp llmutils-*/bin/* /usr/local/bin/
+sudo cp llmutils-*/share/man/man1/* /usr/local/share/man/man1/
+```
+
+### Homebrew (macOS / Linux)
+
+```bash
+brew install --formula https://raw.githubusercontent.com/Fohlen/llmutils/main/Formula/llmutils.rb
+```
+
+### Cargo
+
+```bash
+cargo install --git https://github.com/Fohlen/llmutils
+```
+
+### From source (with man pages)
+
+Requires Rust and `pandoc` (for man pages):
+
+```bash
+git clone https://github.com/Fohlen/llmutils.git
+cd llmutils
+make install            # builds tiny plumbing bins (--no-default-features) + HTTP bins + man pages
+```
+
+To build only the 9 zero-HTTP/zero-TLS plumbing utilities (`ltext`, `lthink`, `lmeta`, `lcalls`, `lmsg`, `lattach`, `lschema`, `ltools`, `lflags`):
+
+```bash
+cargo build --release --no-default-features --bins
+```
+
+### Debian / Ubuntu (`.deb`)
+
+```bash
+cargo install cargo-deb
+make build man
+cargo deb --no-build
+sudo dpkg -i target/debian/llmutils_*.deb
+```
 
 ## Discovery & Configuration
 

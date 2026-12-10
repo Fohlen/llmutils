@@ -8,6 +8,7 @@ repository = "https://github.com/Fohlen/llmutils"
 readme = "README.md"
 keywords = ["llm", "cli", "openai", "anthropic", "gemini"]
 categories = ["command-line-utilities"]
+exclude = ["job-logs.txt", "scripts/__pycache__"]
 
 [lib]
 name = "llmutils"
@@ -95,6 +96,13 @@ panic = "abort"
 
 [package.metadata.deb]
 maintainer = "Lennard Berger"
+copyright = "2026, Lennard Berger"
+license-file = ["LICENSE", "4"]
+extended-description = """\
+A Unix coreutils-like collection of small, focused, composable Rust utilities \
+for interacting with LLM APIs (OpenAI Chat & Responses, Anthropic Messages, \
+Google Gemini, and TypeSafe JEV)."""
+depends = "$auto"
 section = "utils"
 priority = "optional"
 assets = [
