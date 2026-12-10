@@ -8,6 +8,7 @@ use llmutils::config::{
     ConfigError, EXIT_OK, EXIT_USAGE, env_non_empty, resolve_base_url, resolve_optional_api_key,
 };
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
+use llmutils::openresponses::{CompiledRequest, RequestOverrides, compile_request};
 use llmutils::request::{ChatProtocol, ChatRequest, build_chat_body};
 
 const HELP: &str = "\
@@ -25,6 +26,7 @@ Options:
       --system-file <PATH>     Read system prompt from file
   -t, --temperature <FLOAT>    Sampling temperature
       --max-tokens <INT>       Max output tokens (default 4096 for anthropic)
+      --request                Read Open Responses JSON request from stdin
       --no-stream              Disable SSE streaming (single raw JSON response)
       --timeout <SECS>         Request timeout in seconds [default: 120]
       --retries <N>            Max retries on transient errors [default: 3]
@@ -45,6 +47,7 @@ struct Args {
     system_file: Option<PathBuf>,
     temperature: Option<f64>,
     max_tokens: Option<u32>,
+    request: bool,
     no_stream: bool,
     timeout: Option<u64>,
     retries: Option<u32>,
@@ -79,31 +82,42 @@ fn run() -> Result<(), (u8, String)> {
 }
 
 fn execute(args: Args) -> Result<(), (u8, String)> {
-    let proto_str = args.provider.or_else(|| env_non_empty("LCHAT_PROVIDER")).unwrap_or_else(|| "openai-chat".to_owned());
+    let proto_str = args.provider.clone().or_else(|| env_non_empty("LCHAT_PROVIDER")).unwrap_or_else(|| "openai-chat".to_owned());
     let protocol = ChatProtocol::parse(&proto_str).map_err(cfg_err)?;
-    let model = args.model.or_else(|| env_non_empty("LCHAT_MODEL"))
-        .ok_or_else(|| (EXIT_USAGE, "missing model: pass -m/--model or set LCHAT_MODEL".to_owned()))?;
-    let prompt = resolve_prompt(&args.prompt_parts)?;
-    let system = resolve_system(args.system, args.system_file.as_deref())?;
+    let system = resolve_system(args.system.clone(), args.system_file.as_deref())?;
+    let compiled = build_request(&args, protocol, system)?;
     let provider = protocol.provider();
     let base_url = resolve_base_url(provider, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
     let key_file = args.api_key_file.or_else(|| env_non_empty("LCHAT_API_KEY_FILE").map(PathBuf::from));
     let api_key = resolve_optional_api_key(provider, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = protocol.endpoint(&base_url);
-    let headers = provider_headers(provider, api_key.as_deref());
-    let body = build_chat_body(protocol, &ChatRequest {
-        model, prompt, system, temperature: args.temperature, max_tokens: args.max_tokens, stream: !args.no_stream,
-    });
+    let mut headers = provider_headers(provider, api_key.as_deref());
+    headers.extend(compiled.extra_headers);
     if args.dry_run {
-        eprint!("{}", format_dry_run("POST", &url, &headers, Some(&body)));
+        eprint!("{}", format_dry_run("POST", &url, &headers, Some(&compiled.body)));
         return Ok(());
     }
     let timeout = args.timeout.or_else(|| parse_env_num("LCHAT_TIMEOUT")).unwrap_or(120);
     let retries = args.retries.or_else(|| parse_env_num("LCHAT_RETRIES")).unwrap_or(3);
     let mut stdout = io::stdout().lock();
     HttpClient::new(timeout, retries, args.verbose)
-        .post_json_stream(&url, &headers, &body, &mut stdout)
+        .post_json_stream(&url, &headers, &compiled.body, &mut stdout)
         .map_err(|e| (e.code, e.message))
+}
+
+fn build_request(args: &Args, protocol: ChatProtocol, system: Option<String>) -> Result<CompiledRequest, (u8, String)> {
+    let model = args.model.clone().or_else(|| env_non_empty("LCHAT_MODEL"));
+    if args.request {
+        let raw = read_stdin_if_piped()?;
+        let ov = RequestOverrides { model, system, temperature: args.temperature, max_tokens: args.max_tokens, stream: !args.no_stream };
+        return compile_request(protocol, &raw, &ov).map_err(cfg_err);
+    }
+    let model = model.ok_or_else(|| (EXIT_USAGE, "missing model: pass -m/--model or set LCHAT_MODEL".to_owned()))?;
+    let prompt = resolve_prompt(&args.prompt_parts)?;
+    let body = build_chat_body(protocol, &ChatRequest {
+        model, prompt, system, temperature: args.temperature, max_tokens: args.max_tokens, stream: !args.no_stream,
+    });
+    Ok(CompiledRequest { body, extra_headers: Vec::new() })
 }
 
 fn resolve_prompt(parts: &[String]) -> Result<String, (u8, String)> {
@@ -162,6 +176,7 @@ fn parse_next_arg(parser: &mut lexopt::Parser, args: &mut Args) -> Result<Step, 
         Long("system-file") => args.system_file = Some(PathBuf::from(next_str(parser)?)),
         Short('t') | Long("temperature") => args.temperature = Some(next_num(parser, "--temperature")?),
         Long("max-tokens") => args.max_tokens = Some(next_num(parser, "--max-tokens")?),
+        Long("request") => args.request = true,
         Long("no-stream") => args.no_stream = true,
         Long("timeout") => args.timeout = Some(next_num(parser, "--timeout")?),
         Long("retries") => args.retries = Some(next_num(parser, "--retries")?),

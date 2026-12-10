@@ -2,7 +2,25 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::config::ConfigError;
+use crate::request::ChatProtocol;
+
+const DEFAULT_ANTHROPIC_MAX_TOKENS: u32 = 4096;
+const ANTHROPIC_STRUCTURED_BETA: &str = "structured-outputs-2025-11-13";
 const REQUEST_KEYS: &[&str] = &["input", "instructions", "text", "tools", "model", "reasoning"];
+
+pub struct CompiledRequest {
+    pub body: String,
+    pub extra_headers: Vec<(&'static str, String)>,
+}
+
+pub struct RequestOverrides {
+    pub model: Option<String>,
+    pub system: Option<String>,
+    pub temperature: Option<f64>,
+    pub max_tokens: Option<u32>,
+    pub stream: bool,
+}
 
 pub fn parse_or_wrap_input(stdin_text: &str) -> Map<String, Value> {
     let trimmed = stdin_text.trim();
@@ -66,6 +84,140 @@ fn validate_schema_name(name: &str) -> Result<(), String> {
     } else {
         Err(format!("invalid schema name '{name}' (must be 1..=64 chars of [a-zA-Z0-9_-])"))
     }
+}
+
+pub fn compile_request(
+    protocol: ChatProtocol,
+    raw_json: &str,
+    ov: &RequestOverrides,
+) -> Result<CompiledRequest, ConfigError> {
+    let parsed: Value = serde_json::from_str(raw_json)
+        .map_err(|e| ConfigError::usage(format!("invalid --request JSON: {e}")))?;
+    let obj = parsed
+        .as_object()
+        .ok_or_else(|| ConfigError::usage("--request input must be a JSON object"))?;
+    let model = ov
+        .model
+        .clone()
+        .or_else(|| obj.get("model").and_then(Value::as_str).map(str::to_owned))
+        .ok_or_else(|| ConfigError::usage("missing model: pass -m/--model, LCHAT_MODEL, or set 'model' in request"))?;
+    match protocol {
+        ChatProtocol::OpenAiResponses => Ok(compile_responses(obj, &model, ov)),
+        ChatProtocol::OpenAiChat => compile_openai_chat(obj, &model, ov),
+        ChatProtocol::Anthropic => compile_anthropic(obj, &model, ov),
+    }
+}
+
+fn compile_responses(src: &Map<String, Value>, model: &str, ov: &RequestOverrides) -> CompiledRequest {
+    let mut out = src.clone();
+    out.insert("model".into(), json!(model));
+    out.insert("stream".into(), json!(ov.stream));
+    if let Some(sys) = &ov.system { out.insert("instructions".into(), json!(sys)); }
+    if let Some(t) = ov.temperature { out.insert("temperature".into(), json!(t)); }
+    if let Some(m) = ov.max_tokens { out.insert("max_output_tokens".into(), json!(m)); }
+    CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() }
+}
+
+fn compile_openai_chat(
+    src: &Map<String, Value>,
+    model: &str,
+    ov: &RequestOverrides,
+) -> Result<CompiledRequest, ConfigError> {
+    let mut messages = Vec::new();
+    let system = ov.system.as_deref().or_else(|| src.get("instructions").and_then(Value::as_str));
+    if let Some(sys) = system {
+        messages.push(json!({"role": "system", "content": sys}));
+    }
+    messages.extend(input_to_messages(src.get("input"))?);
+    let mut out = Map::new();
+    out.insert("model".into(), json!(model));
+    out.insert("messages".into(), Value::Array(messages));
+    out.insert("stream".into(), json!(ov.stream));
+    if ov.stream { out.insert("stream_options".into(), json!({"include_usage": true})); }
+    if let Some(t) = ov.temperature.or_else(|| src.get("temperature").and_then(Value::as_f64)) {
+        out.insert("temperature".into(), json!(t));
+    }
+    if let Some(m) = ov.max_tokens.or_else(|| u32_field(src, "max_output_tokens")) {
+        out.insert("max_tokens".into(), json!(m));
+    }
+    if let Some(effort) = src.get("reasoning").and_then(|r| r.get("effort")).and_then(Value::as_str) {
+        out.insert("reasoning_effort".into(), json!(effort));
+    }
+    if let Some(fmt) = json_schema_format(src) {
+        out.insert("response_format".into(), json!({
+            "type": "json_schema",
+            "json_schema": {
+                "name": fmt.get("name").cloned().unwrap_or_else(|| json!("response")),
+                "strict": fmt.get("strict").cloned().unwrap_or(Value::Bool(true)),
+                "schema": fmt.get("schema").cloned().unwrap_or_else(|| json!({})),
+            }
+        }));
+    }
+    Ok(CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() })
+}
+
+fn compile_anthropic(
+    src: &Map<String, Value>,
+    model: &str,
+    ov: &RequestOverrides,
+) -> Result<CompiledRequest, ConfigError> {
+    let messages = input_to_messages(src.get("input"))?;
+    let max_tokens = ov.max_tokens.or_else(|| u32_field(src, "max_output_tokens")).unwrap_or(DEFAULT_ANTHROPIC_MAX_TOKENS);
+    let mut out = Map::new();
+    out.insert("model".into(), json!(model));
+    out.insert("max_tokens".into(), json!(max_tokens));
+    out.insert("messages".into(), Value::Array(messages));
+    out.insert("stream".into(), json!(ov.stream));
+    if let Some(sys) = ov.system.as_deref().or_else(|| src.get("instructions").and_then(Value::as_str)) {
+        out.insert("system".into(), json!(sys));
+    }
+    if let Some(t) = ov.temperature.or_else(|| src.get("temperature").and_then(Value::as_f64)) {
+        out.insert("temperature".into(), json!(t));
+    }
+    let mut extra_headers = Vec::new();
+    if let Some(fmt) = json_schema_format(src) {
+        out.insert("output_config".into(), json!({
+            "format": {
+                "type": "json_schema",
+                "schema": fmt.get("schema").cloned().unwrap_or_else(|| json!({})),
+            }
+        }));
+        extra_headers.push(("anthropic-beta", ANTHROPIC_STRUCTURED_BETA.to_owned()));
+    }
+    Ok(CompiledRequest { body: Value::Object(out).to_string(), extra_headers })
+}
+
+fn input_to_messages(input: Option<&Value>) -> Result<Vec<Value>, ConfigError> {
+    match input {
+        Some(Value::String(s)) if !s.trim().is_empty() => Ok(vec![json!({"role": "user", "content": s})]),
+        Some(Value::Array(items)) if !items.is_empty() => items.iter().map(item_to_message).collect(),
+        _ => Err(ConfigError::usage("--request JSON must contain a non-empty 'input'")),
+    }
+}
+
+fn item_to_message(item: &Value) -> Result<Value, ConfigError> {
+    let role = item.get("role").and_then(Value::as_str).unwrap_or("user");
+    match item.get("content") {
+        Some(Value::String(s)) => Ok(json!({"role": role, "content": s})),
+        Some(Value::Array(parts)) => {
+            let text: String = parts
+                .iter()
+                .filter_map(|p| p.get("text").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("\n");
+            Ok(json!({"role": role, "content": text}))
+        }
+        _ => Err(ConfigError::usage("unsupported input item in --request JSON")),
+    }
+}
+
+fn json_schema_format(src: &Map<String, Value>) -> Option<&Map<String, Value>> {
+    let fmt = src.get("text")?.get("format")?.as_object()?;
+    (fmt.get("type").and_then(Value::as_str) == Some("json_schema")).then_some(fmt)
+}
+
+fn u32_field(src: &Map<String, Value>, key: &str) -> Option<u32> {
+    src.get(key)?.as_u64().and_then(|v| u32::try_from(v).ok())
 }
 
 #[cfg(test)]
