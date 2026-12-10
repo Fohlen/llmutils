@@ -34,9 +34,12 @@ Download the tarball for your platform from [GitHub Releases](https://github.com
 ```bash
 # Example: macOS Apple Silicon (see Releases for Linux x86_64/arm64 and macOS x86_64)
 curl -sSL https://github.com/Fohlen/llmutils/releases/latest/download/llmutils-v0.7.0-aarch64-apple-darwin.tar.gz | tar -xz
-sudo cp llmutils-*/bin/* /usr/local/bin/
-sudo cp llmutils-*/share/man/man1/* /usr/local/share/man/man1/
+mkdir -p ~/.local/bin ~/.local/share/man/man1
+cp llmutils-*/bin/* ~/.local/bin/
+cp llmutils-*/share/man/man1/* ~/.local/share/man/man1/
 ```
+
+Make sure `~/.local/bin` is on your `PATH`.
 
 ### Homebrew (macOS / Linux)
 
