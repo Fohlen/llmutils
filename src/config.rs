@@ -41,6 +41,13 @@ impl Provider {
             Self::Anthropic => "ANTHROPIC_API_KEY",
         }
     }
+
+    pub fn default_base_url_env(self) -> &'static str {
+        match self {
+            Self::OpenAi => "OPENAI_BASE_URL",
+            Self::Anthropic => "ANTHROPIC_BASE_URL",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +79,23 @@ pub fn env_non_empty(name: &str) -> Option<String> {
         .ok()
         .map(|v| v.trim().to_owned())
         .filter(|v| !v.is_empty())
+}
+
+pub fn resolve_base_url<F>(
+    provider: Provider,
+    explicit: Option<&str>,
+    allow_insecure_http: bool,
+    lookup_env: F,
+) -> Result<String, ConfigError>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let raw = explicit
+        .map(str::to_owned)
+        .or_else(|| lookup_env("LCHAT_BASE_URL"))
+        .or_else(|| lookup_env(provider.default_base_url_env()))
+        .unwrap_or_else(|| provider.default_base_url().to_owned());
+    validate_base_url(&raw, allow_insecure_http)
 }
 
 pub fn validate_base_url(raw: &str, allow_insecure_http: bool) -> Result<String, ConfigError> {
@@ -186,5 +210,26 @@ mod tests {
         assert_eq!(resolve_api_key(Provider::OpenAi, None, None, env).unwrap(), "shared-key");
         assert_eq!(resolve_api_key(Provider::OpenAi, Some("CUSTOM_KEY"), None, env).unwrap(), "custom-key");
         assert_eq!(resolve_api_key(Provider::Anthropic, None, None, |_| None).unwrap_err().code, EXIT_AUTH);
+    }
+
+    #[test]
+    fn resolves_base_url_precedence() {
+        let env = |name: &str| match name {
+            "OPENAI_BASE_URL" => Some("http://localhost:11434/v1/".to_owned()),
+            "ANTHROPIC_BASE_URL" => Some("https://proxy.example.com/v1".to_owned()),
+            _ => None,
+        };
+        assert_eq!(
+            resolve_base_url(Provider::OpenAi, None, false, env).unwrap(),
+            "http://localhost:11434/v1"
+        );
+        assert_eq!(
+            resolve_base_url(Provider::Anthropic, None, false, env).unwrap(),
+            "https://proxy.example.com/v1"
+        );
+        assert_eq!(
+            resolve_base_url(Provider::OpenAi, Some("https://custom.test/v1"), false, env).unwrap(),
+            "https://custom.test/v1"
+        );
     }
 }
