@@ -1,0 +1,4 @@
+You are outside a closed, windowless room with three light switches.
+Inside the room is a single incandescent light bulb controlled by one of the switches.
+You may flip the switches however you like, then enter the room once.
+How can you determine with certainty which switch controls the bulb?

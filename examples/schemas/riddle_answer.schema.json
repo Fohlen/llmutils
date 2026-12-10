@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "riddle_answer",
+  "type": "object",
+  "properties": {
+    "answer": {
+      "type": "string",
+      "description": "Concise final answer to the riddle."
+    },
+    "steps": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Ordered physical steps to solve it."
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["low", "medium", "high"]
+    }
+  },
+  "required": ["answer", "steps", "confidence"],
+  "additionalProperties": false
+}

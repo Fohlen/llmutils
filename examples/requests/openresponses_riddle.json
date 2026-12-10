@@ -1,0 +1,25 @@
+{
+  "instructions": "Think carefully and return only the structured solution.",
+  "input": "Three switches outside a closed room control one incandescent bulb inside. You may enter once. How do you identify the switch?",
+  "reasoning": {
+    "effort": "medium"
+  },
+  "text": {
+    "format": {
+      "type": "json_schema",
+      "name": "riddle_answer",
+      "strict": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "answer": { "type": "string" },
+          "steps": { "type": "array", "items": { "type": "string" } },
+          "confidence": { "type": "string", "enum": ["low", "medium", "high"] }
+        },
+        "required": ["answer", "steps", "confidence"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "store": false
+}
