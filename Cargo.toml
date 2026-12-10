@@ -64,6 +64,9 @@ lexopt = "0.3"
 serde_json = { version = "1", default-features = false, features = ["std"] }
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
+[dev-dependencies]
+httpmock = "0.7"
+
 [lints.clippy]
 cognitive_complexity = "deny"
 excessive_nesting = "deny"
