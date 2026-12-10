@@ -2,10 +2,12 @@
 
 use serde_json::Value;
 
+use crate::config::ExitError;
+
 /// Extract raw model IDs from OpenAI/Anthropic (`{"data": [{"id": ...}]}`) or Gemini (`{"models": [{"name": "models/..."}]}`).
-pub fn extract_model_ids(body: &str) -> Result<Vec<String>, String> {
+pub fn extract_model_ids(body: &str) -> Result<Vec<String>, ExitError> {
     let parsed: Value =
-        serde_json::from_str(body).map_err(|err| format!("invalid JSON in /models response: {err}"))?;
+        serde_json::from_str(body).map_err(|err| ExitError::runtime(format!("invalid JSON in /models response: {err}")))?;
     if let Some(data) = parsed.get("data").and_then(Value::as_array) {
         return Ok(data
             .iter()
@@ -19,7 +21,7 @@ pub fn extract_model_ids(body: &str) -> Result<Vec<String>, String> {
             .map(|n| n.strip_prefix("models/").unwrap_or(n).to_owned())
             .collect());
     }
-    Err("missing 'data' or 'models' array in /models response".to_owned())
+    Err(ExitError::runtime("missing 'data' or 'models' array in /models response"))
 }
 
 #[cfg(test)]

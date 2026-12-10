@@ -9,13 +9,15 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::config::ExitError;
+
 /// Default per-file attachment size cap (20 MiB).
 pub const DEFAULT_MAX_BYTES: u64 = 20 * 1024 * 1024;
 const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// Read `path` (up to `max_bytes`) and encode it as an Open Responses content part
 /// (`input_image` for PNG/JPEG/WebP/GIF, `input_file` for PDF, or `<document>` text).
-pub fn file_to_content_part(path: &Path, max_bytes: u64) -> Result<Value, String> {
+pub fn file_to_content_part(path: &Path, max_bytes: u64) -> Result<Value, ExitError> {
     let bytes = read_capped_file(path, max_bytes)?;
     let name = path.display().to_string();
     if let Some(mime) = detect_image_mime(&bytes) {
@@ -27,32 +29,33 @@ pub fn file_to_content_part(path: &Path, max_bytes: u64) -> Result<Value, String
         let data = format!("data:application/pdf;base64,{}", encode_base64(&bytes));
         return Ok(json!({ "type": "input_file", "filename": filename, "file_data": data }));
     }
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| format!("unsupported binary file '{}' (expected text, PNG/JPEG/WebP/GIF, or PDF)", path.display()))?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| {
+        ExitError::runtime(format!("unsupported binary file '{}' (expected text, PNG/JPEG/WebP/GIF, or PDF)", path.display()))
+    })?;
     Ok(json!({
         "type": "input_text",
         "text": format!("<document name=\"{name}\">\n{text}\n</document>"),
     }))
 }
 
-fn read_capped_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
-    let file = File::open(path).map_err(|e| format!("failed opening '{}': {e}", path.display()))?;
-    let meta = file.metadata().map_err(|e| format!("failed reading metadata '{}': {e}", path.display()))?;
+fn read_capped_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ExitError> {
+    let file = File::open(path).map_err(|e| ExitError::runtime(format!("failed opening '{}': {e}", path.display())))?;
+    let meta = file.metadata().map_err(|e| ExitError::runtime(format!("failed reading metadata '{}': {e}", path.display())))?;
     if !meta.is_file() {
-        return Err(format!("'{}' is not a regular file", path.display()));
+        return Err(ExitError::runtime(format!("'{}' is not a regular file", path.display())));
     }
     let mut bytes = Vec::new();
     file.take(max_bytes.saturating_add(1))
         .read_to_end(&mut bytes)
-        .map_err(|e| format!("failed reading '{}': {e}", path.display()))?;
+        .map_err(|e| ExitError::runtime(format!("failed reading '{}': {e}", path.display())))?;
     if bytes.len() as u64 > max_bytes {
-        return Err(format!("'{}' exceeds {max_bytes} byte limit", path.display()));
+        return Err(ExitError::runtime(format!("'{}' exceeds {max_bytes} byte limit", path.display())));
     }
     Ok(bytes)
 }
 
 /// Append attachment content `parts` as a user message in an Open Responses request object.
-pub fn append_attachment_parts(req: &mut Map<String, Value>, parts: Vec<Value>) -> Result<(), String> {
+pub fn append_attachment_parts(req: &mut Map<String, Value>, parts: Vec<Value>) -> Result<(), ExitError> {
     if let Some(Value::String(prev)) = req.get("input").cloned() {
         req.insert(
             "input".into(),
@@ -60,7 +63,7 @@ pub fn append_attachment_parts(req: &mut Map<String, Value>, parts: Vec<Value>) 
         );
     }
     let entry = req.entry("input").or_insert_with(|| Value::Array(Vec::new()));
-    let items = entry.as_array_mut().ok_or_else(|| "existing 'input' is not a string or array".to_owned())?;
+    let items = entry.as_array_mut().ok_or_else(|| ExitError::usage("existing 'input' is not a string or array"))?;
     items.push(json!({ "type": "message", "role": "user", "content": parts }));
     Ok(())
 }

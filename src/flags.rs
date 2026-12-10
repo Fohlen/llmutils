@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::config::{ConfigError, env_non_empty};
+use crate::config::{ConfigError, ExitError, env_non_empty};
 
 /// Read and tokenize a `-K`/`--flags` file from disk.
 pub fn parse_flags_file(path: &Path) -> Result<Vec<String>, ConfigError> {
@@ -86,7 +86,7 @@ pub fn render_model_flags(
     model_id: &str,
     provider: Option<&str>,
     base_url: Option<&str>,
-) -> Result<String, String> {
+) -> Result<String, ExitError> {
     let entry = match models_json {
         Some(raw) => Some(find_model_entry(raw, model_id)?),
         None => None,
@@ -120,16 +120,16 @@ pub fn render_model_flags(
     Ok(out)
 }
 
-fn find_model_entry(raw: &str, model_id: &str) -> Result<Value, String> {
-    let parsed: Value = serde_json::from_str(raw).map_err(|e| format!("invalid /models JSON: {e}"))?;
+fn find_model_entry(raw: &str, model_id: &str) -> Result<Value, ExitError> {
+    let parsed: Value = serde_json::from_str(raw).map_err(|e| ExitError::runtime(format!("invalid /models JSON: {e}")))?;
     let data = parsed
         .get("data")
         .and_then(Value::as_array)
-        .ok_or_else(|| "missing 'data' array in /models JSON".to_owned())?;
+        .ok_or_else(|| ExitError::runtime("missing 'data' array in /models JSON"))?;
     data.iter()
         .find(|m| m.get("id").and_then(Value::as_str) == Some(model_id))
         .cloned()
-        .ok_or_else(|| format!("model '{model_id}' not found in /models JSON"))
+        .ok_or_else(|| ExitError::runtime(format!("model '{model_id}' not found in /models JSON")))
 }
 
 fn summarize_capabilities(m: &Value) -> String {

@@ -100,7 +100,7 @@ fn write_output(body: &str, raw: bool) -> Result<(), (u8, String)> {
     let res = if raw {
         writeln!(out, "{}", body.trim_end())
     } else {
-        let ids = extract_model_ids(body).map_err(|m| (EXIT_RUNTIME, m))?;
+        let ids = extract_model_ids(body)?;
         ids.iter().try_for_each(|id| writeln!(out, "{id}"))
     };
     match res {

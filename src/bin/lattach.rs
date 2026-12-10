@@ -50,10 +50,10 @@ fn run() -> Result<(), (u8, String)> {
     }
     let mut parts = Vec::with_capacity(args.files.len());
     for path in &args.files {
-        parts.push(file_to_content_part(path, args.max_bytes).map_err(|m| (EXIT_RUNTIME, m))?);
+        parts.push(file_to_content_part(path, args.max_bytes)?);
     }
     let mut req = parse_or_wrap_input(&read_stdin_if_piped()?);
-    append_attachment_parts(&mut req, parts).map_err(|m| (EXIT_USAGE, m))?;
+    append_attachment_parts(&mut req, parts)?;
     write_json(&Value::Object(req), args.pretty)
 }
 

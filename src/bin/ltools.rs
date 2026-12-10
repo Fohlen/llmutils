@@ -60,13 +60,13 @@ fn run() -> Result<(), (u8, String)> {
             .map_err(|e| (EXIT_RUNTIME, format!("failed reading '{}': {e}", path.display())))?;
         let val: Value = serde_json::from_str(&raw)
             .map_err(|e| (EXIT_USAGE, format!("invalid JSON in '{}': {e}", path.display())))?;
-        attach_tools_value(&mut req, val).map_err(|m| (EXIT_USAGE, m))?;
+        attach_tools_value(&mut req, val)?;
     }
     for (id, name, arguments) in &args.calls {
-        append_input_item(&mut req, make_function_call_item(id, name, arguments)).map_err(|m| (EXIT_USAGE, m))?;
+        append_input_item(&mut req, make_function_call_item(id, name, arguments))?;
     }
     for (id, output) in &args.results {
-        append_input_item(&mut req, make_function_output_item(id, output)).map_err(|m| (EXIT_USAGE, m))?;
+        append_input_item(&mut req, make_function_output_item(id, output))?;
     }
     write_json(&Value::Object(req), args.pretty)
 }
