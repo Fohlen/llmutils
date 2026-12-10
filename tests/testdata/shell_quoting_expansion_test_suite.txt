@@ -1,0 +1,244 @@
+# ==============================================================================
+# 200 NESTED QUOTING & SHELL-EXPANSION TRAPS
+# Format: [ID] [Category] Test Command
+# ==============================================================================
+
+# --- 1. BASIC & ADJACENT QUOTING (001-020) ---
+[001] [Adjacent] echo 'hello'"world"
+[002] [Adjacent] echo "hello"'world'
+[003] [Adjacent] echo 'it'\''s a trap'
+[004] [Adjacent] echo "say \"hi\""
+[005] [Adjacent] echo 'single'unquoted"double"'single'
+[006] [Empty] echo "" '' """" ''''
+[007] [Empty] ls ""
+[008] [Empty] cmd "" '' arg
+[009] [Escaping] echo "backslash \\ inside double"
+[010] [Escaping] echo 'backslash \\ inside single'
+[011] [Escaping] echo "escaped \$dollar and \`backtick\`"
+[012] [Escaping] echo 'escaped \$dollar and \`backtick\`'
+[013] [Escaping] echo "escaped \a \b \n \t \z"
+[014] [Escaping] echo escaped\ space\ and\ \"quote\"
+[015] [LineContinuation] echo "hello \
+world"
+[016] [LineContinuation] echo 'hello \
+world'
+[017] [LineContinuation] echo hello\
+world
+[018] [ANSI-C] echo $'hello\nworld\t\x41\101'
+[019] [ANSI-C] echo $'it\'s a "trap" \\'
+[020] [Locale] echo $"localized $USER string"
+
+# --- 2. COMMAND SUBSTITUTION NESTING: $(...) (021-045) ---
+[021] [CmdSub] echo $(echo hello)
+[022] [CmdSub] echo "$(echo "hello world")"
+[023] [CmdSub] echo "$(echo 'hello "world"')"
+[024] [CmdSub] echo '$(echo "should not expand")'
+[025] [CmdSub] echo $(echo $(echo $(echo deep)))
+[026] [CmdSub] echo "$(echo "$(echo "$(echo "deep quotes")")")"
+[027] [CmdSub] echo $(echo 'unbalanced ) inside single quotes')
+[028] [CmdSub] echo $(echo "unbalanced ) inside double quotes")
+[029] [CmdSub] echo $(echo unbalanced \) escaped paren)
+[030] [CmdSub] echo $(echo 'unbalanced ( open paren')
+[031] [CmdSub] echo $(case x in x) echo "case paren trap";; esac)
+[032] [CmdSub] echo "$(case x in (x) echo "balanced case paren";; esac)"
+[033] [CmdSub] echo $( # comment with ) closing paren
+echo "after comment" )
+[034] [CmdSub] echo $(echo "line 1"
+echo "line 2")
+[035] [CmdSub] echo "$(printf "a\n\n\n")" | cat -A
+[036] [CmdSub] var=$(echo "trailing newlines\n\n"); echo "[$var]"
+[037] [CmdSub] echo $(echo 'single "inside" sub' "double 'inside' sub")
+[038] [CmdSub] echo "$(echo "outer \"$(echo "inner \\\"deep\\\"")\"")"
+[039] [CmdSub] echo $(echo a; echo b)
+[040] [CmdSub] echo "$(echo a; echo b)"
+[041] [CmdSub] echo $(echo "foo"bar'baz')
+[042] [CmdSub] echo $(true $(false $(echo nested)))
+[043] [CmdSub] echo $(echo '\')
+[044] [CmdSub] echo "$(echo "\\")"
+[045] [CmdSub] echo $(echo $'paren ) in ansi-c quote')
+
+# --- 3. LEGACY BACKTICK NESTING: `...` (046-065) ---
+[046] [Backticks] echo `echo hello`
+[047] [Backticks] echo "`echo "hello world"`"
+[048] [Backticks] echo `echo \`echo nested\``
+[049] [Backticks] echo "`echo \`echo \\\`echo triple\\\`\``"
+[050] [Backticks] echo `echo 'single quotes inside backticks'`
+[051] [Backticks] echo `echo "escaped \" inside backticks"`
+[052] [Backticks] echo "`echo \"escaped \\\" inside double-quoted backticks\"`"
+[053] [Backticks] echo `echo \\`
+[054] [Backticks] echo "`echo \\`"
+[055] [Backticks] echo `echo \$USER`
+[056] [Backticks] echo "`echo \$USER`"
+[057] [Backticks] echo $(echo `echo mixed`)
+[058] [Backticks] echo `echo $(echo mixed_reverse)`
+[059] [Backticks] echo "$(echo `echo "mixed \"quotes\""`)"
+[060] [Backticks] echo `echo "$(echo 'mixed '\''quotes'\'')"`
+[061] [Backticks] echo `echo 'backtick \` inside single'`
+[062] [Backticks] echo `echo # comment with ` backtick`
+[063] [Backticks] echo `printf '%s\n' a b`
+[064] [Backticks] echo "`printf '%s\n' a b`"
+[065] [Backticks] echo `echo "foo"`"bar"`echo 'baz'`
+
+# --- 4. PARAMETER & VARIABLE EXPANSION TRAPS (066-095) ---
+[066] [ParamExp] x="a b"; echo ${x:-"c d"}
+[067] [ParamExp] x="a b"; echo "${x:-"c d"}"
+[068] [ParamExp] unset x; echo "${x:-'single quotes inside double'}"
+[069] [ParamExp] unset x; echo ${x:-'single quotes unquoted'}
+[070] [ParamExp] unset x; echo "${x:-"nested ${y:-"deep"}"}"
+[071] [ParamExp] unset x; echo "${x:-"closing } brace inside quotes"}"
+[072] [ParamExp] unset x; echo ${x:-closing \} escaped brace}
+[073] [ParamExp] unset x; echo "${x:-"escaped \"quote\" and } brace"}"
+[074] [ParamExp] unset x; echo "${x:-'unbalanced " double inside single'}"
+[075] [ParamExp] unset x; echo ${x:-"unbalanced ' single inside double"}
+[076] [ParamExp] x="hello world"; echo "${x#*" "}"
+[077] [ParamExp] x="hello*world"; echo "${x#*\*}"
+[078] [ParamExp] x="hello*world"; echo ${x#*"*"}
+[079] [ParamExp] x="a/b/c"; echo "${x//"/"/"-"}"
+[080] [ParamExp] x="a'b\"c"; echo "${x//\'/_}"
+[081] [ParamExp] x="a'b\"c"; echo "${x//\"/_}"
+[082] [ParamExp] unset x; echo "${x:=$(echo "sub inside default")}"
+[083] [ParamExp] unset x; echo "${x:="$(echo "quoted sub inside default")"}"
+[084] [ParamExp] x="12345"; echo "${x:1:3}"
+[085] [ParamExp] x="12345"; echo "${x:1+1:2*1}"
+[086] [ParamExp] a=b; b=c; echo "${!a}"
+[087] [ParamExp] prefix_1=foo; prefix_2=bar; echo "${!prefix_@}"
+[088] [ParamExp] prefix_1="a b"; prefix_2="c d"; printf '[%s]\n' "${!prefix_@}"
+[089] [ParamExp] x="abc"; echo "${#x}" "${#@}" "${#*}"
+[090] [ParamExp] unset x; echo ${x:+a b c}
+[091] [ParamExp] x=1; echo ${x:+a b c}
+[092] [ParamExp] x=1; echo "${x:+a b c}"
+[093] [ParamExp] x="a:b:c"; echo ${x//:/ }
+[094] [ParamExp] x="a:b:c"; echo "${x//:/ }"
+[095] [ParamExp] echo "${UNDEFINED_VAR?error with "quotes" and } brace}"
+
+# --- 5. WORD SPLITTING & IFS TRAPS (096-115) ---
+[096] [WordSplit] IFS=:; x="a:b::c:"; printf '[%s]\n' $x
+[097] [WordSplit] IFS=:; x="a:b::c:"; printf '[%s]\n' "$x"
+[098] [WordSplit] IFS=" :"; x=" a : b : : c "; printf '[%s]\n' $x
+[099] [WordSplit] IFS=""; x="a b c"; printf '[%s]\n' $x
+[100] [WordSplit] unset IFS; x="a   b\tc\nd"; printf '[%s]\n' $x
+[101] [WordSplit] IFS=:; x="a:b"; y="$x"; printf '[%s]\n' $y
+[102] [WordSplit] IFS=:; printf '[%s]\n' $(echo "a:b:c")
+[103] [WordSplit] IFS=:; printf '[%s]\n' "$(echo "a:b:c")"
+[104] [WordSplit] set -- "a b" "c d"; printf '[%s]\n' $@
+[105] [WordSplit] set -- "a b" "c d"; printf '[%s]\n' "$@"
+[106] [WordSplit] set -- "a b" "c d"; printf '[%s]\n' $*
+[107] [WordSplit] set -- "a b" "c d"; printf '[%s]\n' "$*"
+[108] [WordSplit] IFS=:; set -- "a" "b" "c"; echo "$*"
+[109] [WordSplit] IFS=""; set -- "a" "b" "c"; echo "$*"
+[110] [WordSplit] set --; printf '[%s]\n' "$@"
+[111] [WordSplit] set --; printf '[%s]\n' ""$@""
+[112] [WordSplit] set -- "a" "b"; printf '[%s]\n' "pre$@post"
+[113] [WordSplit] set --; printf '[%s]\n' "pre$@post"
+[114] [WordSplit] x=""; printf '[%s]\n' $x "$x"
+[115] [WordSplit] IFS=x; x="axbxc"; printf '[%s]\n' $x
+
+# --- 6. GLOBBING, BRACE & TILDE EXPANSION TRAPS (116-140) ---
+[116] [Glob] x="*"; echo $x "$x"
+[117] [Glob] echo * "*" '*' \*
+[118] [Glob] echo [a-z] "[a-z]" '[a-z]' \[a-z]
+[119] [Glob] echo ? "?" '?' \?
+[120] [Glob] x="[a-z]*"; echo $x "$x"
+[121] [Brace] echo {a,b,c}
+[122] [Brace] echo "{a,b,c}"
+[123] [Brace] echo {'a','b',"c"}
+[124] [Brace] echo {a,"b,c",d}
+[125] [Brace] echo {1..5}
+[126] [Brace] x=5; echo {1..$x}
+[127] [Brace] echo ${x:-{a,b}}
+[128] [Brace] echo {a,{b,c},d}
+[129] [Brace] echo pre{,a,b}post
+[130] [Brace] echo {a,b}$(echo {1,2})
+[131] [Tilde] echo ~ "~" '~' \~
+[132] [Tilde] x=~; echo "$x"
+[133] [Tilde] x="~/foo"; echo "$x"
+[134] [Tilde] x=~"/foo"; echo "$x"
+[135] [Tilde] echo ~root ~nonexistent_user_xyz
+[136] [Tilde] PATH=~/bin:~/other; echo "$PATH"
+[137] [Tilde] echo ${HOME:-~}
+[138] [Tilde] echo "${HOME:-~}"
+[139] [ExtGlob] shopt -s extglob; echo !(*.txt) "!(*.txt)"
+[140] [NullGlob] shopt -s nullglob; echo *.nonexistent_ext_123
+
+# --- 7. ARITHMETIC EXPANSION TRAPS: $((...)) (141-155) ---
+[141] [Arith] echo $(( 1 + 2 * 3 ))
+[142] [Arith] echo "$(( 1 + 2 * 3 ))"
+[143] [Arith] echo $(( (1 + 2) * (3 + 4) ))
+[144] [Arith] echo $(( $(echo 2) + $(echo 3) ))
+[145] [Arith] echo "$(( $(echo "2 + 3") * 2 ))"
+[146] [Arith] x="1 + 2"; echo $(( x * 3 ))
+[147] [Arith] x="1 + 2"; echo $(( $x * 3 ))
+[148] [Arith] echo $(( 1 ? 2 : 3 ))
+[149] [Arith] echo $(( 1 ? (2 ? 3 : 4) : 5 ))
+[150] [Arith] echo $(( 16#FF + 8#77 + 2#1010 ))
+[151] [Arith] a=1; echo $(( a += 2, a *= 3 ))
+[152] [Arith] echo $(( "10" + '20' ))
+[153] [Arith] echo $( (echo subshell inside cmdsub) )
+[154] [Arith] echo $(( (1+2) ))
+[155] [Arith] echo $(( 1 + $(( 2 + 3 )) ))
+
+# --- 8. REDIRECTIONS, HERE-DOCS & HERE-STRINGS (156-175) ---
+[156] [HereDoc] cat <<EOF
+hello $USER $(echo world)
+EOF
+[157] [HereDoc] cat <<'EOF'
+hello $USER $(echo world)
+EOF
+[158] [HereDoc] cat <<"EOF"
+hello $USER $(echo world)
+EOF
+[159] [HereDoc] cat <<\EOF
+hello $USER $(echo world)
+EOF
+[160] [HereDoc] cat <<E'O'F
+hello $USER $(echo world)
+EOF
+[161] [HereDoc] cat <<-EOF
+	indented $USER
+	EOF
+[162] [HereDoc] cat <<EOF
+"unbalanced double quote
+'unbalanced single quote
+EOF
+[163] [HereDoc] cat <<EOF
+escaped \$dollar and \\backslash and \`backtick\`
+EOF
+[164] [HereString] cat <<< "hello $USER"
+[165] [HereString] cat <<< 'hello $USER'
+[166] [HereString] x="a   b"; cat <<< $x
+[167] [HereString] x="a   b"; cat <<< "$x"
+[168] [Redir] f="file with spaces.txt"; echo hi > "$f"
+[169] [Redir] f="file with spaces.txt"; echo hi > $f
+[170] [Redir] exec 3<<< "fd 3 content"; cat <&3
+[171] [ProcSub] cat <(echo "proc sub $USER")
+[172] [ProcSub] cat <(echo 'proc sub ) paren')
+[173] [ProcSub] diff <(echo "a") <(echo "b")
+[174] [Redir] echo hi > /dev/null 2>&1
+[175] [Redir] { echo "group"; } > /dev/null
+
+# --- 9. CONTROL STRUCTURES, ARRAYS & EDGE CASES (176-200) ---
+[176] [Arrays] arr=("one two" "three four" "five"); printf '[%s]\n' "${arr[@]}"
+[177] [Arrays] arr=("one two" "three four"); printf '[%s]\n' "${arr[*]}"
+[178] [Arrays] arr=([0]="a b" [2]="c d"); echo "${!arr[@]}" "${#arr[@]}"
+[179] [Arrays] arr=("a*b" "c?d"); printf '[%s]\n' ${arr[@]} "${arr[@]}"
+[180] [AssocArray] declare -A map=(["key 1"]="val 1" ["key'2"]="val\"2"); echo "${map["key 1"]}"
+[181] [Test] x="a == a"; [ "$x" ] && echo ok
+[182] [Test] x=""; [ -n $x ] && echo "unquoted trap!"
+[183] [Test] x=""; [ -n "$x" ] || echo "quoted safe"
+[184] [Test] x="a b"; [[ $x == "a b" ]] && echo "no split in [[ ]]"
+[185] [Test] x="a*"; [[ "abc" == $x ]] && echo "pattern match in [[ ]]"
+[186] [Test] x="a*"; [[ "abc" == "$x" ]] || echo "literal match in [[ ]]"
+[187] [Test] [[ "abc" =~ ^a.*$ ]] && echo "regex match"
+[188] [Test] pat='^a b$'; [[ "a b" =~ $pat ]] && echo "unquoted regex var"
+[189] [Eval] x='echo "hello $USER"'; eval "$x"
+[190] [Eval] x='echo '\''hello $USER'\'''; eval "$x"
+[191] [Eval] a="b"; b="secret"; eval echo \$$a
+[192] [Subshell] ( x="inside"; echo "$x" ); echo "${x:-outside}"
+[193] [Pipeline] echo "a b" | while read -r line; do echo "[$line]"; done
+[194] [Alias] alias greet='echo "hi"'; greet "there"
+[195] [Comments] echo "not # a comment" # this is a comment
+[196] [Comments] echo not#a#comment # comment
+[197] [ShebangTrap] sh -c 'echo "$0" "$1" "$2"' zero one two
+[198] [Sh-C] sh -c 'echo '\''nested '\''\'\'''\'' single'\'''
+[199] [NullByte] printf 'a\0b' | tr '\0' 'X'
+[200] [UltimateTrap] echo "$(echo "level1 '$(echo "level2 \"$(echo 'level3 `echo level4`')\"")'")"
