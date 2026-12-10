@@ -16,12 +16,12 @@ name = "lchat"
 path = "src/bin/lchat.rs"
 
 [[bin]]
-name = "lrtext"
-path = "src/bin/lrtext.rs"
+name = "ltext"
+path = "src/bin/ltext.rs"
 
 [[bin]]
-name = "lrthink"
-path = "src/bin/lrthink.rs"
+name = "lthink"
+path = "src/bin/lthink.rs"
 
 [dependencies]
 lexopt = "0.3"

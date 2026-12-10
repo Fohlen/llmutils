@@ -6,7 +6,7 @@ use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE};
 use llmutils::extract::{ExtractMode, extract_stream};
 
 const HELP: &str = "\
-Usage: lrtext [OPTIONS]
+Usage: ltext [OPTIONS]
 
 Extract assistant text from raw LLM JSON or SSE output on stdin (OpenAI Chat, OpenAI Responses, Anthropic).
 
@@ -22,7 +22,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::from(EXIT_OK),
         Err((code, msg)) => {
             if !msg.is_empty() {
-                eprintln!("lrtext: {msg}");
+                eprintln!("ltext: {msg}");
             }
             ExitCode::from(code)
         }
@@ -32,7 +32,7 @@ fn main() -> ExitCode {
 fn run() -> Result<(), (u8, String)> {
     let trailing_newline = match parse_args()? {
         Action::Help => { println!("{HELP}"); return Ok(()); }
-        Action::Version => { println!("lrtext {}", env!("CARGO_PKG_VERSION")); return Ok(()); }
+        Action::Version => { println!("ltext {}", env!("CARGO_PKG_VERSION")); return Ok(()); }
         Action::Run { trailing_newline } => trailing_newline,
     };
     let stdin = BufReader::new(io::stdin().lock());

@@ -8,8 +8,8 @@ fn read_fixture(rel: &str) -> String {
     fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()))
 }
 
-fn run_lrtext(args: &[&str], input: &str) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_lrtext"))
+fn run_ltext(args: &[&str], input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ltext"))
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -28,7 +28,7 @@ fn extracts_text_from_all_sse_fixtures() {
         ("chat/anthropic_messages_stream.sse", "Bonjour\n"),
     ];
     for (fixture, expected) in cases {
-        let out = run_lrtext(&[], &read_fixture(fixture));
+        let out = run_ltext(&[], &read_fixture(fixture));
         assert_eq!(out.status.code(), Some(0), "failed for {fixture}");
         assert_eq!(String::from_utf8_lossy(&out.stdout), expected, "mismatch for {fixture}");
     }
@@ -42,7 +42,7 @@ fn extracts_text_from_all_json_fixtures() {
         ("chat/anthropic_messages.json", "Bonjour monde\n"),
     ];
     for (fixture, expected) in cases {
-        let out = run_lrtext(&[], &read_fixture(fixture));
+        let out = run_ltext(&[], &read_fixture(fixture));
         assert_eq!(out.status.code(), Some(0), "failed for {fixture}");
         assert_eq!(String::from_utf8_lossy(&out.stdout), expected, "mismatch for {fixture}");
     }
@@ -50,13 +50,13 @@ fn extracts_text_from_all_json_fixtures() {
 
 #[test]
 fn supports_no_newline_and_handles_errors() {
-    let out = run_lrtext(&["-n"], &read_fixture("chat/openai_chat_stream.sse"));
+    let out = run_ltext(&["-n"], &read_fixture("chat/openai_chat_stream.sse"));
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "Hello world");
 
-    let bad_json = run_lrtext(&[], "{not json");
+    let bad_json = run_ltext(&[], "{not json");
     assert_eq!(bad_json.status.code(), Some(1));
 
-    let bad_flag = run_lrtext(&["--nope"], "");
+    let bad_flag = run_ltext(&["--nope"], "");
     assert_eq!(bad_flag.status.code(), Some(2));
 }

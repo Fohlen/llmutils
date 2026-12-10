@@ -8,8 +8,8 @@ fn read_fixture(rel: &str) -> String {
     fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()))
 }
 
-fn run_lrthink(args: &[&str], input: &str) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_lrthink"))
+fn run_lthink(args: &[&str], input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lthink"))
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -28,7 +28,7 @@ fn extracts_thinking_from_all_sse_fixtures() {
         ("think/anthropic_think.sse", "Thinking deeply\n"),
     ];
     for (fixture, expected) in cases {
-        let out = run_lrthink(&[], &read_fixture(fixture));
+        let out = run_lthink(&[], &read_fixture(fixture));
         assert_eq!(out.status.code(), Some(0), "failed for {fixture}");
         assert_eq!(String::from_utf8_lossy(&out.stdout), expected, "mismatch for {fixture}");
     }
@@ -42,7 +42,7 @@ fn extracts_thinking_from_all_json_fixtures() {
         ("chat/anthropic_messages.json", "Step 1: greet politely.\n"),
     ];
     for (fixture, expected) in cases {
-        let out = run_lrthink(&[], &read_fixture(fixture));
+        let out = run_lthink(&[], &read_fixture(fixture));
         assert_eq!(out.status.code(), Some(0), "failed for {fixture}");
         assert_eq!(String::from_utf8_lossy(&out.stdout), expected, "mismatch for {fixture}");
     }
@@ -50,13 +50,13 @@ fn extracts_thinking_from_all_json_fixtures() {
 
 #[test]
 fn supports_no_newline_empty_thinking_and_errors() {
-    let out = run_lrthink(&["-n"], &read_fixture("think/anthropic_think.sse"));
+    let out = run_lthink(&["-n"], &read_fixture("think/anthropic_think.sse"));
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "Thinking deeply");
 
-    let empty = run_lrthink(&[], &read_fixture("chat/openai_chat.json"));
+    let empty = run_lthink(&[], &read_fixture("chat/openai_chat.json"));
     assert_eq!(empty.status.code(), Some(0));
     assert!(empty.stdout.is_empty());
 
-    assert_eq!(run_lrthink(&["--nope"], "").status.code(), Some(2));
+    assert_eq!(run_lthink(&["--nope"], "").status.code(), Some(2));
 }
