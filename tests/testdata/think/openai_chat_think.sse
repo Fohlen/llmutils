@@ -1,0 +1,7 @@
+data: {"id":"chatcmpl-t1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"reasoning_content":"First, "},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-t1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"reasoning_content":"check bounds."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-t1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"Answer"},"finish_reason":"stop"}]}
+
+data: [DONE]

@@ -1,0 +1,15 @@
+{
+  "id": "chatcmpl-t2",
+  "object": "chat.completion",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "reasoning": "Consider edge cases.",
+        "content": "Done"
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}
