@@ -124,7 +124,11 @@ fn extract_sse_text(v: &Value) -> Option<&str> {
 }
 
 fn extract_sse_thinking(v: &Value) -> Option<&str> {
-    if let Some(s) = v.pointer("/choices/0/delta/reasoning_content").and_then(Value::as_str) {
+    if let Some(s) = v
+        .pointer("/choices/0/delta/reasoning_content")
+        .or_else(|| v.pointer("/choices/0/delta/reasoning"))
+        .and_then(Value::as_str)
+    {
         return Some(s);
     }
     if matches!(
@@ -147,26 +151,38 @@ fn extract_json_text(v: &Value) -> Option<String> {
         return join_blocks(arr, "text", "text");
     }
     if let Some(outputs) = v.get("output").and_then(Value::as_array) {
-        return extract_responses_text(outputs);
+        return extract_responses_blocks(outputs, "content", "output_text", "text");
     }
     None
 }
 
 fn extract_json_thinking(v: &Value) -> Option<String> {
-    if let Some(s) = v.pointer("/choices/0/message/reasoning_content").and_then(Value::as_str) {
+    if let Some(s) = v
+        .pointer("/choices/0/message/reasoning_content")
+        .or_else(|| v.pointer("/choices/0/message/reasoning"))
+        .and_then(Value::as_str)
+    {
         return Some(s.to_owned());
     }
     if let Some(arr) = v.get("content").and_then(Value::as_array) {
         return join_blocks(arr, "thinking", "thinking");
     }
+    if let Some(outputs) = v.get("output").and_then(Value::as_array) {
+        return extract_responses_blocks(outputs, "summary", "summary_text", "text");
+    }
     None
 }
 
-fn extract_responses_text(outputs: &[Value]) -> Option<String> {
+fn extract_responses_blocks(
+    outputs: &[Value],
+    container: &str,
+    block_type: &str,
+    field: &str,
+) -> Option<String> {
     let mut parts = Vec::new();
     for item in outputs {
-        if let Some(blocks) = item.get("content").and_then(Value::as_array)
-            && let Some(text) = join_blocks(blocks, "output_text", "text")
+        if let Some(blocks) = item.get(container).and_then(Value::as_array)
+            && let Some(text) = join_blocks(blocks, block_type, field)
         {
             parts.push(text);
         }
