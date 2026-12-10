@@ -9,7 +9,7 @@ export LLMUTILS_MODEL="${LLMUTILS_MODEL:-gpt-4o-mini}"
 if [ -t 0 ]; then
     diff_input="$(git diff --staged)"
     if [ -z "$diff_input" ]; then
-        diff_input="$(git diff HEAD~1..HEAD --stat)"
+        diff_input="$(git diff v0.2.0..v0.3.0 --stat)"
     fi
 else
     diff_input="$(cat)"
