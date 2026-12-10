@@ -1,0 +1,89 @@
+use std::fs;
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
+
+pub const DEFAULT_MAX_BYTES: u64 = 20 * 1024 * 1024;
+const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+pub fn file_to_content_part(path: &Path, max_bytes: u64) -> Result<Value, String> {
+    let meta = fs::metadata(path).map_err(|e| format!("failed reading '{}': {e}", path.display()))?;
+    if meta.len() > max_bytes {
+        return Err(format!("'{}' exceeds {max_bytes} byte limit ({} bytes)", path.display(), meta.len()));
+    }
+    let bytes = fs::read(path).map_err(|e| format!("failed reading '{}': {e}", path.display()))?;
+    let name = path.display().to_string();
+    if let Some(mime) = detect_image_mime(&bytes) {
+        let url = format!("data:{mime};base64,{}", encode_base64(&bytes));
+        return Ok(json!({ "type": "input_image", "image_url": url }));
+    }
+    if bytes.starts_with(b"%PDF-") {
+        let filename = path.file_name().and_then(|s| s.to_str()).unwrap_or("document.pdf");
+        let data = format!("data:application/pdf;base64,{}", encode_base64(&bytes));
+        return Ok(json!({ "type": "input_file", "filename": filename, "file_data": data }));
+    }
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|_| format!("unsupported binary file '{}' (expected text, PNG/JPEG/WebP/GIF, or PDF)", path.display()))?;
+    Ok(json!({
+        "type": "input_text",
+        "text": format!("<document name=\"{name}\">\n{text}\n</document>"),
+    }))
+}
+
+pub fn append_attachment_parts(req: &mut Map<String, Value>, parts: Vec<Value>) -> Result<(), String> {
+    if let Some(Value::String(prev)) = req.get("input").cloned() {
+        req.insert(
+            "input".into(),
+            json!([{"type": "message", "role": "user", "content": [{"type": "input_text", "text": prev}]}]),
+        );
+    }
+    let entry = req.entry("input").or_insert_with(|| Value::Array(Vec::new()));
+    let items = entry.as_array_mut().ok_or_else(|| "existing 'input' is not a string or array".to_owned())?;
+    items.push(json!({ "type": "message", "role": "user", "content": parts }));
+    Ok(())
+}
+
+fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { return Some("image/png"); }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) { return Some("image/jpeg"); }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") { return Some("image/gif"); }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" { return Some("image/webp"); }
+    None
+}
+
+pub fn encode_base64(input: &[u8]) -> String {
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = u32::from(*chunk.get(1).unwrap_or(&0));
+        let b2 = u32::from(*chunk.get(2).unwrap_or(&0));
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(B64_TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(B64_TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { B64_TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { B64_TABLE[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_rfc4648_base64() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+        assert_eq!(encode_base64(b"foo"), "Zm9v");
+        assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn detects_common_image_magic_bytes() {
+        assert_eq!(detect_image_mime(b"\x89PNG\r\n\x1a\nrest"), Some("image/png"));
+        assert_eq!(detect_image_mime(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+        assert_eq!(detect_image_mime(b"RIFF\x00\x00\x00\x00WEBP"), Some("image/webp"));
+        assert_eq!(detect_image_mime(b"plain text"), None);
+    }
+}

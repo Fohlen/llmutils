@@ -35,6 +35,10 @@ path = "src/bin/lschema.rs"
 name = "lmsg"
 path = "src/bin/lmsg.rs"
 
+[[bin]]
+name = "lattach"
+path = "src/bin/lattach.rs"
+
 [dependencies]
 lexopt = "0.3"
 serde_json = { version = "1", default-features = false, features = ["std"] }
