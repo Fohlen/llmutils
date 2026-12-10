@@ -51,6 +51,10 @@ path = "src/bin/ltools.rs"
 name = "lcalls"
 path = "src/bin/lcalls.rs"
 
+[[bin]]
+name = "lembed"
+path = "src/bin/lembed.rs"
+
 [dependencies]
 lexopt = "0.3"
 serde_json = { version = "1", default-features = false, features = ["std"] }
