@@ -1,5 +1,8 @@
+//! Open Responses tool definition and tool-call / tool-result item builders for `ltools`.
+
 use serde_json::{Map, Value, json};
 
+/// Attach one or more function tool definitions (object or array) onto `req["tools"]`.
 pub fn attach_tools_value(req: &mut Map<String, Value>, val: Value) -> Result<(), String> {
     let incoming = match val {
         Value::Array(arr) => arr,
@@ -30,6 +33,7 @@ fn normalize_function_tool(tool: Value) -> Result<Value, String> {
     Ok(Value::Object(obj))
 }
 
+/// Append an Open Responses input item (such as `function_call` or `function_call_output`) to `req["input"]`.
 pub fn append_input_item(req: &mut Map<String, Value>, item: Value) -> Result<(), String> {
     if let Some(Value::String(prev)) = req.get("input").cloned() {
         req.insert(
@@ -43,10 +47,12 @@ pub fn append_input_item(req: &mut Map<String, Value>, item: Value) -> Result<()
     Ok(())
 }
 
+/// Construct an Open Responses `function_call` input item.
 pub fn make_function_call_item(call_id: &str, name: &str, arguments: &str) -> Value {
     json!({ "type": "function_call", "call_id": call_id, "name": name, "arguments": arguments })
 }
 
+/// Construct an Open Responses `function_call_output` input item.
 pub fn make_function_output_item(call_id: &str, output: &str) -> Value {
     json!({ "type": "function_call_output", "call_id": call_id, "output": output })
 }

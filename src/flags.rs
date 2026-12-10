@@ -1,3 +1,8 @@
+//! Reusable `-K`/`--flags` profile parser and `lflags` generator.
+//!
+//! Supports `curl`-style flags files (one flag per line, `#` comments, single/double
+//! quotes without shell expansion) and `LLMUTILS_FLAGS` env-var expansion.
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -5,12 +10,14 @@ use serde_json::Value;
 
 use crate::config::{ConfigError, env_non_empty};
 
+/// Read and tokenize a `-K`/`--flags` file from disk.
 pub fn parse_flags_file(path: &Path) -> Result<Vec<String>, ConfigError> {
     let content = fs::read_to_string(path)
         .map_err(|e| ConfigError::usage(format!("failed reading flags file '{}': {e}", path.display())))?;
     Ok(parse_flags_str(&content))
 }
 
+/// Tokenize flags-file text into CLI arguments (ignoring blank lines and `#` comments).
 pub fn parse_flags_str(content: &str) -> Vec<String> {
     let mut args = Vec::new();
     for raw_line in content.lines() {
@@ -28,6 +35,7 @@ pub fn parse_flags_str(content: &str) -> Vec<String> {
     args
 }
 
+/// Expand `std::env::args()` with `LLMUTILS_FLAGS` and any `-K`/`--flags` files.
 pub fn expand_env_args() -> Result<Vec<String>, ConfigError> {
     let mut iter = std::env::args();
     let bin = iter.next().unwrap_or_default();
@@ -38,6 +46,7 @@ pub fn expand_env_args() -> Result<Vec<String>, ConfigError> {
     Ok(expanded)
 }
 
+/// Expand explicit `raw` CLI arguments (excluding `argv[0]`) with `env_file` and `-K` flags.
 pub fn expand_cli_args(raw: &[String], env_file: Option<PathBuf>) -> Result<Vec<String>, ConfigError> {
     let mut files = Vec::new();
     let mut rest = Vec::with_capacity(raw.len());
@@ -71,6 +80,7 @@ pub fn expand_cli_args(raw: &[String], env_file: Option<PathBuf>) -> Result<Vec<
     Ok(merged)
 }
 
+/// Render a `-K`-compatible flags file for `model`, optionally validating against `lmodels --raw` JSON.
 pub fn render_model_flags(
     models_json: Option<&str>,
     model_id: &str,

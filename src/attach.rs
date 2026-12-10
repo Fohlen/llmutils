@@ -1,12 +1,20 @@
+//! Multimodal file attachment encoder for `lattach` (text, images, and PDFs).
+//!
+//! Opens each file once, verifies it is a regular file, and enforces `max_bytes`
+//! via [`std::io::Read::take`] to prevent TOCTOU races and unbounded memory growth.
+
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+/// Default per-file attachment size cap (20 MiB).
 pub const DEFAULT_MAX_BYTES: u64 = 20 * 1024 * 1024;
 const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+/// Read `path` (up to `max_bytes`) and encode it as an Open Responses content part
+/// (`input_image` for PNG/JPEG/WebP/GIF, `input_file` for PDF, or `<document>` text).
 pub fn file_to_content_part(path: &Path, max_bytes: u64) -> Result<Value, String> {
     let bytes = read_capped_file(path, max_bytes)?;
     let name = path.display().to_string();
@@ -43,6 +51,7 @@ fn read_capped_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// Append attachment content `parts` as a user message in an Open Responses request object.
 pub fn append_attachment_parts(req: &mut Map<String, Value>, parts: Vec<Value>) -> Result<(), String> {
     if let Some(Value::String(prev)) = req.get("input").cloned() {
         req.insert(
@@ -64,6 +73,7 @@ fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
+/// Encode arbitrary bytes using standard RFC 4648 base64 (`+`, `/`, `=`).
 pub fn encode_base64(input: &[u8]) -> String {
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
