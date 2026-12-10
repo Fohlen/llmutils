@@ -107,16 +107,19 @@ fn drain_request(stream: &mut TcpStream) {
 
 fn handle_weak_conn(
     mut stream: TcpStream,
+    seen: &AtomicUsize,
     in_flight: &AtomicUsize,
     dropped: &AtomicUsize,
     limited: &AtomicUsize,
     body: &str,
 ) {
+    let req_num = seen.fetch_add(1, Ordering::SeqCst) + 1;
     let current = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
-    if current > 10 && current.is_multiple_of(2) {
+    let overloaded = req_num <= 6 || current > 10;
+    if overloaded && req_num.is_multiple_of(2) {
         dropped.fetch_add(1, Ordering::Relaxed);
         drop(stream);
-    } else if current > 10 {
+    } else if overloaded {
         limited.fetch_add(1, Ordering::Relaxed);
         drain_request(&mut stream);
         let _ = stream.write_all(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 4\r\n\r\nbusy");
@@ -134,15 +137,16 @@ fn burst_overload_drops_connections_and_returns_429_until_recovered() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let ok_body = Arc::new(fs::read_to_string(testdata("chat/openai_chat.json")).unwrap());
+    let seen = Arc::new(AtomicUsize::new(0));
     let in_flight = Arc::new(AtomicUsize::new(0));
     let dropped = Arc::new(AtomicUsize::new(0));
     let limited = Arc::new(AtomicUsize::new(0));
 
-    let (inf, drp, lim, body) = (Arc::clone(&in_flight), Arc::clone(&dropped), Arc::clone(&limited), Arc::clone(&ok_body));
+    let (sn, inf, drp, lim, body) = (Arc::clone(&seen), Arc::clone(&in_flight), Arc::clone(&dropped), Arc::clone(&limited), Arc::clone(&ok_body));
     let _server = thread::spawn(move || {
         while let Ok((stream, _)) = listener.accept() {
-            let (inf, drp, lim, body) = (Arc::clone(&inf), Arc::clone(&drp), Arc::clone(&lim), Arc::clone(&body));
-            thread::spawn(move || handle_weak_conn(stream, &inf, &drp, &lim, &body));
+            let (sn, inf, drp, lim, body) = (Arc::clone(&sn), Arc::clone(&inf), Arc::clone(&drp), Arc::clone(&lim), Arc::clone(&body));
+            thread::spawn(move || handle_weak_conn(stream, &sn, &inf, &drp, &lim, &body));
         }
     });
 
