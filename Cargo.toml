@@ -15,6 +15,10 @@ path = "src/bin/lmodels.rs"
 name = "lchat"
 path = "src/bin/lchat.rs"
 
+[[bin]]
+name = "lrtext"
+path = "src/bin/lrtext.rs"
+
 [dependencies]
 lexopt = "0.3"
 serde_json = { version = "1", default-features = false, features = ["std"] }
