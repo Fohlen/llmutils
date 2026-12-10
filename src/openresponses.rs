@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::config::ConfigError;
 use crate::request::ChatProtocol;
+use crate::tools::{compile_anthropic_tools, compile_openai_chat_tools};
 
 const DEFAULT_ANTHROPIC_MAX_TOKENS: u32 = 4096;
 const ANTHROPIC_STRUCTURED_BETA: &str = "structured-outputs-2025-11-13";
@@ -201,6 +202,15 @@ fn compile_openai_chat(
             }
         }));
     }
+    if let Some(tools) = src.get("tools").and_then(Value::as_array) {
+        let compiled = compile_openai_chat_tools(tools);
+        if !compiled.is_empty() {
+            out.insert("tools".into(), Value::Array(compiled));
+        }
+    }
+    if let Some(tc) = src.get("tool_choice") {
+        out.insert("tool_choice".into(), tc.clone());
+    }
     Ok(CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() })
 }
 
@@ -232,6 +242,12 @@ fn compile_anthropic(
         }));
         extra_headers.push(("anthropic-beta", ANTHROPIC_STRUCTURED_BETA.to_owned()));
     }
+    if let Some(tools) = src.get("tools").and_then(Value::as_array) {
+        let compiled = compile_anthropic_tools(tools);
+        if !compiled.is_empty() {
+            out.insert("tools".into(), Value::Array(compiled));
+        }
+    }
     Ok(CompiledRequest { body: Value::Object(out).to_string(), extra_headers })
 }
 
@@ -246,6 +262,11 @@ fn input_to_messages(input: Option<&Value>, protocol: ChatProtocol) -> Result<Ve
 }
 
 fn item_to_message(item: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
+    match item.get("type").and_then(Value::as_str) {
+        Some("function_call") => return function_call_to_message(item, protocol),
+        Some("function_call_output") => return function_output_to_message(item, protocol),
+        _ => {}
+    }
     let role = item.get("role").and_then(Value::as_str).unwrap_or("user");
     match item.get("content") {
         Some(Value::String(s)) => Ok(json!({"role": role, "content": s})),
@@ -261,6 +282,30 @@ fn item_to_message(item: &Value, protocol: ChatProtocol) -> Result<Value, Config
         }
         _ => Err(ConfigError::usage("unsupported input item in --request JSON")),
     }
+}
+
+fn function_call_to_message(item: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
+    let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("");
+    let name = item.get("name").and_then(Value::as_str).unwrap_or("");
+    let args = item.get("arguments").and_then(Value::as_str).unwrap_or("{}");
+    if protocol == ChatProtocol::Anthropic {
+        let input: Value = serde_json::from_str(args).unwrap_or_else(|_| json!({}));
+        return Ok(json!({ "role": "assistant", "content": [{ "type": "tool_use", "id": call_id, "name": name, "input": input }] }));
+    }
+    Ok(json!({
+        "role": "assistant",
+        "content": Value::Null,
+        "tool_calls": [{ "id": call_id, "type": "function", "function": { "name": name, "arguments": args } }],
+    }))
+}
+
+fn function_output_to_message(item: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
+    let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("");
+    let output = item.get("output").and_then(Value::as_str).unwrap_or("");
+    if protocol == ChatProtocol::Anthropic {
+        return Ok(json!({ "role": "user", "content": [{ "type": "tool_result", "tool_use_id": call_id, "content": output }] }));
+    }
+    Ok(json!({ "role": "tool", "tool_call_id": call_id, "content": output }))
 }
 
 fn part_to_wire(part: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
