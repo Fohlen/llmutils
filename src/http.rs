@@ -1,5 +1,5 @@
 use std::fmt;
-use std::io::Read;
+use std::io::{self, Read, Write};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -56,10 +56,27 @@ impl HttpClient {
     }
 
     pub fn get_text(&self, url: &str, headers: &[(&str, String)]) -> Result<String, HttpError> {
+        self.with_retries(|| self.send_get(url, headers))
+    }
+
+    pub fn post_json_stream(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        body: &str,
+        out: &mut dyn Write,
+    ) -> Result<(), HttpError> {
+        self.with_retries(|| self.send_post_stream(url, headers, body, out))
+    }
+
+    fn with_retries<T, F>(&self, mut op: F) -> Result<T, HttpError>
+    where
+        F: FnMut() -> Result<T, AttemptErr>,
+    {
         let mut attempt = 0;
         loop {
-            match self.send_get(url, headers) {
-                Ok(body) => return Ok(body),
+            match op() {
+                Ok(value) => return Ok(value),
                 Err(AttemptErr::Retryable { err, retry_after }) if attempt < self.retries => {
                     self.sleep_before_retry(attempt, retry_after, &err);
                     attempt += 1;
@@ -67,6 +84,27 @@ impl HttpClient {
                 Err(AttemptErr::Retryable { err, .. } | AttemptErr::Fatal(err)) => return Err(err),
             }
         }
+    }
+
+    fn send_post_stream(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        body: &str,
+        out: &mut dyn Write,
+    ) -> Result<(), AttemptErr> {
+        let mut req = self.agent.post(url).header("Content-Type", "application/json");
+        for (name, value) in headers {
+            req = req.header(*name, value.as_str());
+        }
+        let mut resp = req.send(body).map_err(classify_transport_error)?;
+        let status = resp.status().as_u16();
+        let retry_after = parse_retry_after(resp.headers().get("retry-after"));
+        if (200..300).contains(&status) {
+            return stream_to_writer(resp.body_mut().as_reader(), out);
+        }
+        let err_body = read_capped_body(resp.body_mut().as_reader())?;
+        Err(classify_http_status(status, &err_body, retry_after))
     }
 
     fn sleep_before_retry(&self, attempt: u32, retry_after: Option<Duration>, err: &HttpError) {
@@ -128,6 +166,39 @@ pub fn format_dry_run(method: &str, url: &str, headers: &[(&str, String)], body:
 
 fn is_secret_header(name: &str) -> bool {
     name.eq_ignore_ascii_case("authorization") || name.eq_ignore_ascii_case("x-api-key")
+}
+
+fn stream_to_writer(mut reader: impl Read, out: &mut dyn Write) -> Result<(), AttemptErr> {
+    let mut buf = [0u8; 4096];
+    let mut wrote_any = false;
+    loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) => return Ok(()),
+            Ok(n) => n,
+            Err(err) => return Err(stream_read_error(err, wrote_any)),
+        };
+        if !write_chunk(out, &buf[..n])? {
+            return Ok(());
+        }
+        wrote_any = true;
+    }
+}
+
+fn write_chunk(out: &mut dyn Write, chunk: &[u8]) -> Result<bool, AttemptErr> {
+    match out.write_all(chunk).and_then(|()| out.flush()) {
+        Ok(()) => Ok(true),
+        Err(err) if err.kind() == io::ErrorKind::BrokenPipe => Ok(false),
+        Err(err) => Err(AttemptErr::Fatal(HttpError::new(EXIT_RUNTIME, format!("write failed: {err}")))),
+    }
+}
+
+fn stream_read_error(err: io::Error, wrote_any: bool) -> AttemptErr {
+    let http_err = HttpError::new(EXIT_TRANSIENT, format!("stream interrupted: {err}"));
+    if wrote_any {
+        AttemptErr::Fatal(http_err)
+    } else {
+        AttemptErr::Retryable { err: http_err, retry_after: None }
+    }
 }
 
 fn read_capped_body(reader: impl Read) -> Result<String, AttemptErr> {
