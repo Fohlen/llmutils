@@ -99,6 +99,24 @@ fn preserves_quoting_shell_traps_and_raw_json_literally() {
     assert_eq!(v["messages"][0]["content"], trap);
 }
 
+#[test]
+fn trims_trailing_stdin_newlines_consistently_across_transports() {
+    let input = b"hello world\n\n";
+    let checks: &[(&str, &[&str], &str)] = &[
+        (env!("CARGO_BIN_EXE_lchat"), &["--dry-run", "-m", "gpt-4o"], "/messages/0/content"),
+        (env!("CARGO_BIN_EXE_lembed"), &["--dry-run", "-m", "text-embedding-3-small"], "/input"),
+        (env!("CARGO_BIN_EXE_ldecide"), &["--dry-run", "--predicate", "ok?"], "/input"),
+    ];
+    for (bin, args, pointer) in checks {
+        let out = run_with_bytes(bin, args, input);
+        assert_eq!(out.status.code(), Some(0), "{bin} stderr: {}", String::from_utf8_lossy(&out.stderr));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let body = stderr.split("\n\n").nth(1).expect("dry-run JSON body");
+        let v: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(v.pointer(pointer).and_then(|s| s.as_str()), Some("hello world"), "{bin} mismatch");
+    }
+}
+
 fn read_http_req(stream: &mut TcpStream) {
     let mut data = Vec::new();
     let mut buf = [0u8; 4096];
