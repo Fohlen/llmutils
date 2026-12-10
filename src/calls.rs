@@ -76,6 +76,9 @@ fn extract_json_calls(v: &Value) -> Vec<ToolCall> {
     if let Some(arr) = v.get("content").and_then(Value::as_array) {
         return arr.iter().filter_map(parse_anthropic_call).collect();
     }
+    if let Some(arr) = v.pointer("/candidates/0/content/parts").and_then(Value::as_array) {
+        return arr.iter().filter_map(parse_gemini_call).collect();
+    }
     Vec::new()
 }
 
@@ -102,6 +105,14 @@ fn parse_anthropic_call(v: &Value) -> Option<ToolCall> {
     Some(ToolCall { call_id, name, arguments })
 }
 
+fn parse_gemini_call(v: &Value) -> Option<ToolCall> {
+    let fc = v.get("functionCall")?;
+    let name = fc.get("name").and_then(Value::as_str)?.to_owned();
+    let call_id = fc.get("id").and_then(Value::as_str).unwrap_or(&name).to_owned();
+    let arguments = fc.get("args").cloned().unwrap_or_else(|| json!({}));
+    Some(ToolCall { call_id, name, arguments })
+}
+
 fn absorb_sse_line(line: &str, acc: &mut BTreeMap<String, PartialCall>) -> Result<(), String> {
     let Some(payload) = line.strip_prefix("data:").map(str::trim) else { return Ok(()); };
     if payload.is_empty() || payload == "[DONE]" { return Ok(()); }
@@ -109,7 +120,23 @@ fn absorb_sse_line(line: &str, acc: &mut BTreeMap<String, PartialCall>) -> Resul
     absorb_openai_chat_sse(&v, acc);
     absorb_responses_sse(&v, acc);
     absorb_anthropic_sse(&v, acc);
+    absorb_gemini_sse(&v, acc);
     Ok(())
+}
+
+fn absorb_gemini_sse(v: &Value, acc: &mut BTreeMap<String, PartialCall>) {
+    let Some(parts) = v.pointer("/candidates/0/content/parts").and_then(Value::as_array) else { return; };
+    for (idx, part) in parts.iter().enumerate() {
+        if let Some(call) = parse_gemini_call(part) {
+            let key = format!("gem:{:04}:{}", acc.len() + idx, call.call_id);
+            acc.insert(key, PartialCall {
+                call_id: call.call_id,
+                name: call.name,
+                args_buf: String::new(),
+                args_val: Some(call.arguments),
+            });
+        }
+    }
 }
 
 fn absorb_openai_chat_sse(v: &Value, acc: &mut BTreeMap<String, PartialCall>) {

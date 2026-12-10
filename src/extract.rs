@@ -128,37 +128,37 @@ fn write_bytes<W: Write>(out: &mut W, bytes: &[u8]) -> Result<bool, String> {
     }
 }
 
-fn extract_sse_text(v: &Value) -> Option<&str> {
+fn extract_sse_text(v: &Value) -> Option<String> {
     if let Some(s) = v.pointer("/choices/0/delta/content").and_then(Value::as_str) {
-        return Some(s);
+        return Some(s.to_owned());
     }
     if v.get("type").and_then(Value::as_str) == Some("response.output_text.delta") {
-        return v.get("delta").and_then(Value::as_str);
+        return v.get("delta").and_then(Value::as_str).map(str::to_owned);
     }
     if v.pointer("/delta/type").and_then(Value::as_str) == Some("text_delta") {
-        return v.pointer("/delta/text").and_then(Value::as_str);
+        return v.pointer("/delta/text").and_then(Value::as_str).map(str::to_owned);
     }
-    None
+    extract_gemini_parts(v, false)
 }
 
-fn extract_sse_thinking(v: &Value) -> Option<&str> {
+fn extract_sse_thinking(v: &Value) -> Option<String> {
     if let Some(s) = v
         .pointer("/choices/0/delta/reasoning_content")
         .or_else(|| v.pointer("/choices/0/delta/reasoning"))
         .and_then(Value::as_str)
     {
-        return Some(s);
+        return Some(s.to_owned());
     }
     if matches!(
         v.get("type").and_then(Value::as_str),
         Some("response.reasoning_text.delta" | "response.reasoning_summary_text.delta")
     ) {
-        return v.get("delta").and_then(Value::as_str);
+        return v.get("delta").and_then(Value::as_str).map(str::to_owned);
     }
     if v.pointer("/delta/type").and_then(Value::as_str) == Some("thinking_delta") {
-        return v.pointer("/delta/thinking").and_then(Value::as_str);
+        return v.pointer("/delta/thinking").and_then(Value::as_str).map(str::to_owned);
     }
-    None
+    extract_gemini_parts(v, true)
 }
 
 fn extract_json_text(v: &Value) -> Option<String> {
@@ -171,7 +171,7 @@ fn extract_json_text(v: &Value) -> Option<String> {
     if let Some(outputs) = v.get("output").and_then(Value::as_array) {
         return extract_responses_blocks(outputs, "content", "output_text", "text");
     }
-    None
+    extract_gemini_parts(v, false)
 }
 
 fn extract_json_thinking(v: &Value) -> Option<String> {
@@ -188,7 +188,21 @@ fn extract_json_thinking(v: &Value) -> Option<String> {
     if let Some(outputs) = v.get("output").and_then(Value::as_array) {
         return extract_responses_blocks(outputs, "summary", "summary_text", "text");
     }
-    None
+    extract_gemini_parts(v, true)
+}
+
+fn extract_gemini_parts(v: &Value, want_thought: bool) -> Option<String> {
+    let parts = v.pointer("/candidates/0/content/parts")?.as_array()?;
+    let mut out = String::new();
+    for p in parts {
+        let is_thought = p.get("thought").and_then(Value::as_bool).unwrap_or(false);
+        if is_thought == want_thought
+            && let Some(s) = p.get("text").and_then(Value::as_str)
+        {
+            out.push_str(s);
+        }
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 fn extract_responses_blocks(

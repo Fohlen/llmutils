@@ -14,10 +14,10 @@ struct MetaAcc {
 
 impl MetaAcc {
     fn absorb(&mut self, v: &Value) {
-        if let Some(s) = first_str(v, &["/id", "/response/id", "/message/id"]) {
+        if let Some(s) = first_str(v, &["/id", "/response/id", "/message/id", "/responseId"]) {
             self.id = Some(s.to_owned());
         }
-        if let Some(s) = first_str(v, &["/model", "/response/model", "/message/model"]) {
+        if let Some(s) = first_str(v, &["/model", "/response/model", "/message/model", "/modelVersion"]) {
             self.model = Some(s.to_owned());
         }
         if let Some(s) = first_str(
@@ -28,11 +28,12 @@ impl MetaAcc {
                 "/stop_reason",
                 "/response/status",
                 "/status",
+                "/candidates/0/finishReason",
             ],
         ) {
             self.finish_reason = Some(s.to_owned());
         }
-        if let Some(u) = first_obj(v, &["/message/usage", "/response/usage", "/usage"]) {
+        if let Some(u) = first_obj(v, &["/message/usage", "/response/usage", "/usage", "/usageMetadata"]) {
             for (k, val) in u {
                 self.usage.insert(k.clone(), val.clone());
             }
