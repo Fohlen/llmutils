@@ -31,6 +31,10 @@ path = "src/bin/lmeta.rs"
 name = "lschema"
 path = "src/bin/lschema.rs"
 
+[[bin]]
+name = "lmsg"
+path = "src/bin/lmsg.rs"
+
 [dependencies]
 lexopt = "0.3"
 serde_json = { version = "1", default-features = false, features = ["std"] }

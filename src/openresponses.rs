@@ -22,19 +22,67 @@ pub struct RequestOverrides {
     pub stream: bool,
 }
 
-pub fn parse_or_wrap_input(stdin_text: &str) -> Map<String, Value> {
+pub fn parse_existing_request(stdin_text: &str) -> Option<Map<String, Value>> {
     let trimmed = stdin_text.trim();
-    if trimmed.is_empty() {
-        return Map::new();
-    }
     if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(trimmed)
         && REQUEST_KEYS.iter().any(|k| obj.contains_key(*k))
     {
+        return Some(obj);
+    }
+    None
+}
+
+pub fn parse_or_wrap_input(stdin_text: &str) -> Map<String, Value> {
+    if stdin_text.trim().is_empty() {
+        return Map::new();
+    }
+    if let Some(obj) = parse_existing_request(stdin_text) {
         return obj;
     }
     let mut obj = Map::new();
     obj.insert("input".into(), Value::String(stdin_text.trim_end().to_owned()));
     obj
+}
+
+pub fn append_message(req: &mut Map<String, Value>, role: &str, text: &str) -> Result<(), String> {
+    let normalized = role.trim().to_ascii_lowercase();
+    if normalized == "system" {
+        let updated = match req.get("instructions").and_then(Value::as_str) {
+            Some(prev) if !prev.is_empty() => format!("{prev}\n\n{text}"),
+            _ => text.to_owned(),
+        };
+        req.insert("instructions".into(), Value::String(updated));
+        return Ok(());
+    }
+    let content_type = match normalized.as_str() {
+        "user" | "developer" => "input_text",
+        "assistant" => "output_text",
+        other => {
+            return Err(format!(
+                "unsupported role '{other}' (expected user, assistant, system, or developer)"
+            ));
+        }
+    };
+    let items = ensure_input_array(req)?;
+    items.push(json!({
+        "type": "message",
+        "role": normalized,
+        "content": [{ "type": content_type, "text": text }],
+    }));
+    Ok(())
+}
+
+fn ensure_input_array(req: &mut Map<String, Value>) -> Result<&mut Vec<Value>, String> {
+    if let Some(Value::String(prev)) = req.get("input").cloned() {
+        req.insert(
+            "input".into(),
+            json!([{"type": "message", "role": "user", "content": [{"type": "input_text", "text": prev}]}]),
+        );
+    }
+    let entry = req.entry("input").or_insert_with(|| Value::Array(Vec::new()));
+    entry
+        .as_array_mut()
+        .ok_or_else(|| "existing 'input' field is not a string or array".to_owned())
 }
 
 pub fn attach_json_schema(
