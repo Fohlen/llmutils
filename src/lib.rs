@@ -5,4 +5,5 @@ pub mod extract;
 pub mod http;
 pub mod meta;
 pub mod models;
+pub mod openresponses;
 pub mod request;

@@ -27,6 +27,10 @@ path = "src/bin/lthink.rs"
 name = "lmeta"
 path = "src/bin/lmeta.rs"
 
+[[bin]]
+name = "lschema"
+path = "src/bin/lschema.rs"
+
 [dependencies]
 lexopt = "0.3"
 serde_json = { version = "1", default-features = false, features = ["std"] }
