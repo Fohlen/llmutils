@@ -54,7 +54,7 @@ lchat -K gpt-4.flags  # apply flags to transfer
 - [Antrophic](https://github.com/laszukdawid/anthropic-openapi-spec)
 - [OpenResponses](https://www.openresponses.org)
 - [TypeSafe JEV](https://docs.typesafe.ai/introduction)
-
+- [Gemini API](https://aistudio.google.com/api-reference)
 
 ## Creating messages
 
