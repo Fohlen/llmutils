@@ -44,7 +44,7 @@ Make sure `~/.local/bin` is on your `PATH`.
 ### Homebrew (macOS / Linux)
 
 ```bash
-brew install --formula https://raw.githubusercontent.com/Fohlen/llmutils/main/Formula/llmutils.rb
+brew install fohlen/tap/llmutils
 ```
 
 ### Cargo
