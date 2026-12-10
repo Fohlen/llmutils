@@ -4,8 +4,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::config::{ConfigError, EXIT_RUNTIME, EXIT_USAGE};
-use crate::providers::{CompiledRequest, RequestOverrides, json_schema_format, u32_field};
-use crate::request::ChatRequest;
+use crate::providers::{ChatRequest, CompiledRequest, RequestOverrides, json_schema_format, u32_field};
 
 pub const DEFAULT_DECISION_MODEL: &str = "gpt-6-luna";
 

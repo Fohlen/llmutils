@@ -10,8 +10,9 @@ use llmutils::config::{
 };
 use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
-use llmutils::providers::{CompiledRequest, RequestOverrides, compile_request};
-use llmutils::request::{ChatProtocol, ChatRequest, build_chat_body};
+use llmutils::providers::{
+    ChatProtocol, ChatRequest, CompiledRequest, RequestOverrides, build_chat_body, compile_request,
+};
 
 const HELP: &str = "\
 Usage: lchat [OPTIONS] [PROMPT...]

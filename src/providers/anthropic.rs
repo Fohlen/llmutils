@@ -1,8 +1,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::config::ConfigError;
-use crate::providers::{CompiledRequest, RequestOverrides, json_schema_format, u32_field};
-use crate::request::ChatRequest;
+use crate::providers::{ChatRequest, CompiledRequest, RequestOverrides, json_schema_format, u32_field};
 
 pub const DEFAULT_MAX_TOKENS: u32 = 4096;
 const ANTHROPIC_STRUCTURED_BETA: &str = "structured-outputs-2025-11-13";

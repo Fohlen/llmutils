@@ -2,13 +2,15 @@ pub mod anthropic;
 pub mod jev;
 pub mod openai;
 pub mod openresponses;
+pub mod request;
+
+pub use request::{ChatProtocol, ChatRequest, build_chat_body};
 
 use std::path::Path;
 
 use serde_json::{Map, Value};
 
 use crate::config::{ConfigError, EXIT_USAGE};
-use crate::request::ChatProtocol;
 
 pub struct CompiledRequest {
     pub body: String,
