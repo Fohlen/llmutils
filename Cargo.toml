@@ -2,6 +2,11 @@
 name = "llmutils"
 version = "0.6.1"
 edition = "2024"
+description = "Small, focused, composable Unix utilities for interacting with LLMs"
+license = "MIT"
+readme = "README.md"
+keywords = ["llm", "cli", "openai", "anthropic", "gemini"]
+categories = ["command-line-utilities"]
 
 [lib]
 name = "llmutils"
@@ -86,3 +91,25 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+[package.metadata.deb]
+maintainer = "Lennard Berger"
+section = "utils"
+priority = "optional"
+assets = [
+    ["target/release/lmodels", "usr/bin/", "755"],
+    ["target/release/lchat", "usr/bin/", "755"],
+    ["target/release/ltext", "usr/bin/", "755"],
+    ["target/release/lthink", "usr/bin/", "755"],
+    ["target/release/lmeta", "usr/bin/", "755"],
+    ["target/release/lschema", "usr/bin/", "755"],
+    ["target/release/lmsg", "usr/bin/", "755"],
+    ["target/release/lattach", "usr/bin/", "755"],
+    ["target/release/lflags", "usr/bin/", "755"],
+    ["target/release/ltools", "usr/bin/", "755"],
+    ["target/release/lcalls", "usr/bin/", "755"],
+    ["target/release/lembed", "usr/bin/", "755"],
+    ["target/release/ldecide", "usr/bin/", "755"],
+    ["man/*.1", "usr/share/man/man1/", "644"],
+    ["LICENSE", "usr/share/doc/llmutils/", "644"],
+]
