@@ -31,5 +31,6 @@ Run these checks and ensure they pass before committing any change:
 ```bash
 cargo clippy --all-targets -- -D warnings
 cargo test
+cargo audit
 git diff --cached --stat  # confirm <= 200 LOC changed
 ```
