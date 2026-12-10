@@ -139,3 +139,8 @@ lthink < reasoning_response
 # read associated metadata
 lmeta < reasoning_response
 ```
+
+## Advanced Topics
+
+- [Tool Usage](./docs/tool-usage.md) — define tools with `ltools`, extract calls with `lcalls`, and wire up a shell tool-execution loop.
+- [Retrieval-Augmented Generation (RAG)](./docs/rag-flow.md) — embed a corpus with `lembed`, retrieve top-k matches, and ground `lchat` answers in external context.
