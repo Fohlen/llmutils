@@ -22,6 +22,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
+      - name: Clippy (plumbing only, no HTTP/rustls)
+        run: cargo clippy --no-default-features --lib --bins -- -D warnings
       - name: Test
         run: cargo test
 

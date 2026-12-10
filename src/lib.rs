@@ -67,6 +67,7 @@ pub mod calls;
 pub mod config;
 pub mod extract;
 pub mod flags;
+#[cfg(feature = "http")]
 pub mod http;
 pub mod meta;
 pub mod models;

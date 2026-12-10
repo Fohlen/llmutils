@@ -10,10 +10,12 @@ path = "src/lib.rs"
 [[bin]]
 name = "lmodels"
 path = "src/bin/lmodels.rs"
+required-features = ["http"]
 
 [[bin]]
 name = "lchat"
 path = "src/bin/lchat.rs"
+required-features = ["http"]
 
 [[bin]]
 name = "ltext"
@@ -54,15 +56,21 @@ path = "src/bin/lcalls.rs"
 [[bin]]
 name = "lembed"
 path = "src/bin/lembed.rs"
+required-features = ["http"]
 
 [[bin]]
 name = "ldecide"
 path = "src/bin/ldecide.rs"
+required-features = ["http"]
+
+[features]
+default = ["http"]
+http = ["dep:ureq"]
 
 [dependencies]
 lexopt = "0.3"
 serde_json = { version = "1", default-features = false, features = ["std"] }
-ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+ureq = { version = "3", optional = true, default-features = false, features = ["rustls", "platform-verifier"] }
 
 [dev-dependencies]
 httpmock = "0.7"
