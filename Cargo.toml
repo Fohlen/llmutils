@@ -55,6 +55,10 @@ path = "src/bin/lcalls.rs"
 name = "lembed"
 path = "src/bin/lembed.rs"
 
+[[bin]]
+name = "ldecide"
+path = "src/bin/ldecide.rs"
+
 [dependencies]
 lexopt = "0.3"
 serde_json = { version = "1", default-features = false, features = ["std"] }
