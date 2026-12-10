@@ -2,7 +2,6 @@ use serde_json::{Map, Value, json};
 
 use crate::config::ConfigError;
 use crate::providers::{CompiledRequest, RequestOverrides, json_schema_format, u32_field};
-use crate::tools::compile_anthropic_tools;
 
 const DEFAULT_ANTHROPIC_MAX_TOKENS: u32 = 4096;
 const ANTHROPIC_STRUCTURED_BETA: &str = "structured-outputs-2025-11-13";
@@ -36,7 +35,7 @@ pub fn compile_request(
         extra_headers.push(("anthropic-beta", ANTHROPIC_STRUCTURED_BETA.to_owned()));
     }
     if let Some(tools) = src.get("tools").and_then(Value::as_array) {
-        let compiled = compile_anthropic_tools(tools);
+        let compiled = compile_tools(tools);
         if !compiled.is_empty() {
             out.insert("tools".into(), Value::Array(compiled));
         }
@@ -108,4 +107,14 @@ fn part_to_wire(part: &Value) -> Result<Value, ConfigError> {
 fn parse_data_url(url: &str) -> Result<(&str, &str), ConfigError> {
     let rest = url.strip_prefix("data:").ok_or_else(|| ConfigError::usage("Anthropic attachments require base64 data: URLs"))?;
     rest.split_once(";base64,").ok_or_else(|| ConfigError::usage("expected ';base64,' in data URL"))
+}
+
+fn compile_tools(tools: &[Value]) -> Vec<Value> {
+    tools.iter().filter(|t| t.get("type").and_then(Value::as_str) == Some("function")).map(|t| {
+        let mut obj = Map::new();
+        if let Some(v) = t.get("name") { obj.insert("name".into(), v.clone()); }
+        if let Some(v) = t.get("description") { obj.insert("description".into(), v.clone()); }
+        obj.insert("input_schema".into(), t.get("parameters").cloned().unwrap_or_else(|| json!({"type": "object", "properties": {}})));
+        Value::Object(obj)
+    }).collect()
 }

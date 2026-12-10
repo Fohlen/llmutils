@@ -5,7 +5,6 @@ use serde_json::{Map, Value, json};
 
 use crate::config::{ConfigError, EXIT_RUNTIME, EXIT_USAGE};
 use crate::providers::{CompiledRequest, RequestOverrides, json_schema_format, u32_field};
-use crate::tools::compile_openai_chat_tools;
 
 pub const DEFAULT_DECISION_MODEL: &str = "gpt-6-luna";
 
@@ -81,7 +80,7 @@ pub fn compile_chat(
         }));
     }
     if let Some(tools) = src.get("tools").and_then(Value::as_array) {
-        let compiled = compile_openai_chat_tools(tools);
+        let compiled = compile_tools(tools);
         if !compiled.is_empty() {
             out.insert("tools".into(), Value::Array(compiled));
         }
@@ -153,4 +152,14 @@ fn part_to_wire(part: &Value) -> Result<Value, ConfigError> {
         }
         other => Err(ConfigError::usage(format!("unsupported content part type '{other:?}'"))),
     }
+}
+
+fn compile_tools(tools: &[Value]) -> Vec<Value> {
+    tools.iter().filter(|t| t.get("type").and_then(Value::as_str) == Some("function")).map(|t| {
+        let mut f = Map::new();
+        for k in ["name", "description", "parameters", "strict"] {
+            if let Some(v) = t.get(k) { f.insert(k.into(), v.clone()); }
+        }
+        json!({ "type": "function", "function": Value::Object(f) })
+    }).collect()
 }

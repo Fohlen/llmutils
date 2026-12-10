@@ -50,23 +50,3 @@ pub fn make_function_call_item(call_id: &str, name: &str, arguments: &str) -> Va
 pub fn make_function_output_item(call_id: &str, output: &str) -> Value {
     json!({ "type": "function_call_output", "call_id": call_id, "output": output })
 }
-
-pub fn compile_openai_chat_tools(tools: &[Value]) -> Vec<Value> {
-    tools.iter().filter(|t| t.get("type").and_then(Value::as_str) == Some("function")).map(|t| {
-        let mut f = Map::new();
-        for k in ["name", "description", "parameters", "strict"] {
-            if let Some(v) = t.get(k) { f.insert(k.into(), v.clone()); }
-        }
-        json!({ "type": "function", "function": Value::Object(f) })
-    }).collect()
-}
-
-pub fn compile_anthropic_tools(tools: &[Value]) -> Vec<Value> {
-    tools.iter().filter(|t| t.get("type").and_then(Value::as_str) == Some("function")).map(|t| {
-        let mut obj = Map::new();
-        if let Some(v) = t.get("name") { obj.insert("name".into(), v.clone()); }
-        if let Some(v) = t.get("description") { obj.insert("description".into(), v.clone()); }
-        obj.insert("input_schema".into(), t.get("parameters").cloned().unwrap_or_else(|| json!({"type": "object", "properties": {}})));
-        Value::Object(obj)
-    }).collect()
-}
