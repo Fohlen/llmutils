@@ -5,6 +5,7 @@ use std::io::BufRead;
 use serde_json::{Map, Value};
 
 use crate::config::ExitError;
+use crate::sse::{ResponseStream, for_each_sse_event, open_stream};
 
 #[derive(Default)]
 struct MetaAcc {
@@ -61,48 +62,19 @@ impl MetaAcc {
 }
 
 /// Extract normalized metadata (`id`, `model`, `finish_reason`, `usage`) from a JSON or SSE stream.
-pub fn extract_meta<R: BufRead>(mut reader: R) -> Result<Value, ExitError> {
-    let Some(first_line) = read_first_non_empty(&mut reader)? else {
-        return Ok(Value::Object(Map::new()));
-    };
+pub fn extract_meta<R: BufRead>(reader: R) -> Result<Value, ExitError> {
     let mut acc = MetaAcc::default();
-    if first_line.trim_start().starts_with('{') {
-        let mut buf = first_line;
-        reader.read_to_string(&mut buf).map_err(|e| ExitError::runtime(format!("read failed: {e}")))?;
-        let val: Value = serde_json::from_str(&buf).map_err(|e| ExitError::runtime(format!("invalid JSON: {e}")))?;
-        acc.absorb(&val);
-        return Ok(acc.into_value());
-    }
-    absorb_sse_line(&first_line, &mut acc)?;
-    let mut line = String::new();
-    while reader.read_line(&mut line).map_err(|e| ExitError::runtime(format!("read failed: {e}")))? > 0 {
-        absorb_sse_line(&line, &mut acc)?;
-        line.clear();
+    match open_stream(reader)? {
+        ResponseStream::Empty => return Ok(Value::Object(Map::new())),
+        ResponseStream::Json(val) => acc.absorb(&val),
+        ResponseStream::Sse { first, rest } => {
+            for_each_sse_event(first, rest, |val| {
+                acc.absorb(&val);
+                Ok(true)
+            })?;
+        }
     }
     Ok(acc.into_value())
-}
-
-fn read_first_non_empty<R: BufRead>(reader: &mut R) -> Result<Option<String>, ExitError> {
-    let mut line = String::new();
-    while reader.read_line(&mut line).map_err(|e| ExitError::runtime(format!("read failed: {e}")))? > 0 {
-        if !line.trim().is_empty() {
-            return Ok(Some(line));
-        }
-        line.clear();
-    }
-    Ok(None)
-}
-
-fn absorb_sse_line(line: &str, acc: &mut MetaAcc) -> Result<(), ExitError> {
-    let Some(payload) = line.strip_prefix("data:").map(str::trim) else {
-        return Ok(());
-    };
-    if payload.is_empty() || payload == "[DONE]" {
-        return Ok(());
-    }
-    let val: Value = serde_json::from_str(payload).map_err(|e| ExitError::runtime(format!("invalid SSE JSON: {e}")))?;
-    acc.absorb(&val);
-    Ok(())
 }
 
 fn first_str<'a>(v: &'a Value, pointers: &[&str]) -> Option<&'a str> {
