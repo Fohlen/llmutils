@@ -1,10 +1,10 @@
 use std::fs;
-use std::io::{self, IsTerminal, Read, Write};
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use lexopt::prelude::*;
-use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE};
+use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, read_stdin_if_piped};
 use llmutils::openresponses::{attach_json_schema, derive_schema_name, parse_or_wrap_input};
 use serde_json::Value;
 
@@ -57,15 +57,6 @@ fn run() -> Result<(), (u8, String)> {
     let mut req = parse_or_wrap_input(&read_stdin_if_piped()?);
     attach_json_schema(&mut req, &name, !args.no_strict, schema).map_err(|m| (EXIT_USAGE, m))?;
     write_json(&Value::Object(req), args.pretty)
-}
-
-fn read_stdin_if_piped() -> Result<String, (u8, String)> {
-    if io::stdin().is_terminal() {
-        return Ok(String::new());
-    }
-    let mut buf = String::new();
-    io::stdin().read_to_string(&mut buf).map_err(|e| (EXIT_RUNTIME, format!("failed reading stdin: {e}")))?;
-    Ok(buf)
 }
 
 fn write_json(val: &Value, pretty: bool) -> Result<(), (u8, String)> {

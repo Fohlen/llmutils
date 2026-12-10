@@ -1,10 +1,10 @@
 use std::fs;
-use std::io::{self, IsTerminal, Read, Write};
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use lexopt::prelude::*;
-use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE};
+use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, read_stdin_if_piped};
 use llmutils::openresponses::parse_or_wrap_input;
 use llmutils::tools::{
     append_input_item, attach_tools_value, make_function_call_item, make_function_output_item,
@@ -69,13 +69,6 @@ fn run() -> Result<(), (u8, String)> {
         append_input_item(&mut req, make_function_output_item(id, output)).map_err(|m| (EXIT_USAGE, m))?;
     }
     write_json(&Value::Object(req), args.pretty)
-}
-
-fn read_stdin_if_piped() -> Result<String, (u8, String)> {
-    if io::stdin().is_terminal() { return Ok(String::new()); }
-    let mut buf = String::new();
-    io::stdin().read_to_string(&mut buf).map_err(|e| (EXIT_RUNTIME, format!("failed reading stdin: {e}")))?;
-    Ok(buf)
 }
 
 fn write_json(val: &Value, pretty: bool) -> Result<(), (u8, String)> {

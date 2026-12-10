@@ -1,12 +1,12 @@
 use std::fs;
-use std::io::{self, IsTerminal, Read};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use lexopt::prelude::*;
 use llmutils::config::{
-    ConfigError, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, Provider, env_non_empty, resolve_base_url,
-    resolve_optional_api_key,
+    ConfigError, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, Provider, env_non_empty, read_stdin_if_piped,
+    resolve_base_url, resolve_optional_api_key,
 };
 use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
@@ -166,13 +166,7 @@ fn load_json_file(path: &Path) -> Result<Value, (u8, String)> {
 }
 
 fn resolve_input(parts: &[String]) -> Result<String, (u8, String)> {
-    let stdin = if io::stdin().is_terminal() {
-        String::new()
-    } else {
-        let mut buf = String::new();
-        io::stdin().read_to_string(&mut buf).map_err(|e| (EXIT_USAGE, format!("failed reading stdin: {e}")))?;
-        buf
-    };
+    let stdin = read_stdin_if_piped()?;
     let arg_text = parts.join(" ");
     match (stdin.trim().is_empty(), arg_text.trim().is_empty()) {
         (true, true) => Err((EXIT_USAGE, "missing input: pass text arguments or pipe via stdin".to_owned())),

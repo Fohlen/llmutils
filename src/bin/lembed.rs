@@ -1,11 +1,11 @@
-use std::io::{self, IsTerminal, Read};
+use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use lexopt::prelude::*;
 use llmutils::config::{
-    ConfigError, EXIT_OK, EXIT_USAGE, Provider, env_first, env_non_empty, resolve_base_url,
-    resolve_optional_api_key,
+    ConfigError, EXIT_OK, EXIT_USAGE, Provider, env_first, env_non_empty, read_stdin_if_piped,
+    resolve_base_url, resolve_optional_api_key,
 };
 use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
@@ -120,13 +120,6 @@ fn resolve_input(parts: &[String], lines_mode: bool) -> Result<Value, (u8, Strin
         (true, false) => Ok(json!(arg_text)),
         (false, false) => Ok(json!(format!("{}\n\n{arg_text}", stdin.trim_end()))),
     }
-}
-
-fn read_stdin_if_piped() -> Result<String, (u8, String)> {
-    if io::stdin().is_terminal() { return Ok(String::new()); }
-    let mut buf = String::new();
-    io::stdin().read_to_string(&mut buf).map_err(|e| (EXIT_USAGE, format!("failed reading stdin: {e}")))?;
-    Ok(buf)
 }
 
 fn parse_args() -> Result<Action, (u8, String)> {

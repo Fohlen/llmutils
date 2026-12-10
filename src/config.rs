@@ -1,5 +1,6 @@
 use std::fmt;
 use std::fs;
+use std::io::{self, IsTerminal, Read};
 use std::path::Path;
 
 pub const EXIT_OK: u8 = 0;
@@ -83,6 +84,17 @@ pub fn env_non_empty(name: &str) -> Option<String> {
 
 pub fn env_first(names: &[&str]) -> Option<String> {
     names.iter().find_map(|n| env_non_empty(n))
+}
+
+pub fn read_stdin_if_piped() -> Result<String, (u8, String)> {
+    if io::stdin().is_terminal() {
+        return Ok(String::new());
+    }
+    let mut buf = String::new();
+    io::stdin()
+        .read_to_string(&mut buf)
+        .map_err(|e| (EXIT_RUNTIME, format!("failed reading stdin: {e}")))?;
+    Ok(buf)
 }
 
 pub fn resolve_base_url<F>(

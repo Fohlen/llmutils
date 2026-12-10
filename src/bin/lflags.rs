@@ -1,8 +1,8 @@
-use std::io::{self, IsTerminal, Read, Write};
+use std::io::{self, Write};
 use std::process::ExitCode;
 
 use lexopt::prelude::*;
-use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, env_first, env_non_empty};
+use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, env_first, env_non_empty, read_stdin_if_piped};
 use llmutils::flags::render_model_flags;
 
 const HELP: &str = "\
@@ -58,15 +58,6 @@ fn run() -> Result<(), (u8, String)> {
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
         Err(e) => Err((EXIT_RUNTIME, format!("write failed: {e}"))),
     }
-}
-
-fn read_stdin_if_piped() -> Result<String, (u8, String)> {
-    if io::stdin().is_terminal() {
-        return Ok(String::new());
-    }
-    let mut buf = String::new();
-    io::stdin().read_to_string(&mut buf).map_err(|e| (EXIT_RUNTIME, format!("failed reading stdin: {e}")))?;
-    Ok(buf)
 }
 
 fn parse_args() -> Result<Action, (u8, String)> {

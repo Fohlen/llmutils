@@ -1,10 +1,10 @@
 use std::fs;
-use std::io::{self, IsTerminal, Read, Write};
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use lexopt::prelude::*;
-use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE};
+use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, read_stdin_if_piped};
 use llmutils::openresponses::{append_message, parse_existing_request, parse_or_wrap_input};
 use serde_json::{Map, Value};
 
@@ -73,15 +73,6 @@ fn resolve_inputs(args: &Args, stdin_text: &str) -> Result<(Map<String, Value>, 
         return Err((EXIT_USAGE, "missing message text: pass arguments, -f/--file, or plain text via stdin".to_owned()));
     }
     Ok((Map::new(), stdin_text.trim_end().to_owned()))
-}
-
-fn read_stdin_if_piped() -> Result<String, (u8, String)> {
-    if io::stdin().is_terminal() {
-        return Ok(String::new());
-    }
-    let mut buf = String::new();
-    io::stdin().read_to_string(&mut buf).map_err(|e| (EXIT_RUNTIME, format!("failed reading stdin: {e}")))?;
-    Ok(buf)
 }
 
 fn write_json(val: &Value, pretty: bool) -> Result<(), (u8, String)> {
