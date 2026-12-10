@@ -102,4 +102,15 @@ fn supports_dry_run_redaction_and_usage_errors() {
 
     assert_eq!(ldecide_cmd().args(["hello"]).stdin(Stdio::null()).output().unwrap().status.code(), Some(2));
     assert_eq!(ldecide_cmd().args(["--choice", "onlyone", "Pick?", "hi"]).stdin(Stdio::null()).output().unwrap().status.code(), Some(2));
+
+    let jev = ldecide_cmd()
+        .args(["-p", "jev", "--base-url", "https://api.edenai.run/v3/alpha", "--dry-run", "--predicate", "Damaged?", "--choice", "billing,tech", "Queue?", "Broken screen"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(jev.status.code(), Some(0));
+    let jev_err = String::from_utf8_lossy(&jev.stderr);
+    assert!(jev_err.contains("POST https://api.edenai.run/v3/alpha/decisions"));
+    assert!(jev_err.contains("\"model\":\"typesafe/jev-latest\"") && jev_err.contains("\"state\":\"Broken screen\""));
+    assert!(jev_err.contains("\"type\":\"noul\"") && jev_err.contains("\"criteria\":{\"billing\":\"billing\",\"tech\":\"tech\"}"));
 }

@@ -10,9 +10,10 @@ use llmutils::config::{
 };
 use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-const DEFAULT_MODEL: &str = "gpt-6-luna";
+const DEFAULT_OPENAI_MODEL: &str = "gpt-6-luna";
+const DEFAULT_JEV_MODEL: &str = "typesafe/jev-latest";
 
 const HELP: &str = "\
 Usage: ldecide [OPTIONS] [TEXT...]
@@ -21,14 +22,15 @@ Evaluate predicate, choice, or score questions via POST /decisions and write raw
 
 Options:
   -K, --flags <FILE>                  Load flags from file [env: LCHAT_FLAGS]
-  -m, --model <MODEL>                 Decision model [default: gpt-6-luna, env: LDECIDE_MODEL]
+  -p, --provider <openai|jev>         Decision wire format [default: openai, env: LDECIDE_PROVIDER]
+  -m, --model <MODEL>                 Decision model [env: LDECIDE_MODEL]
       --base-url <URL>                API base URL [env: LCHAT_BASE_URL, OPENAI_BASE_URL]
       --api-key-env <VAR>             Env var containing API key
       --api-key-file <PATH>           File containing API key [env: LCHAT_API_KEY_FILE]
-      --predicate <INSTRUCTIONS>      Add a predicate (true/false probability) question
+      --predicate <INSTRUCTIONS>      Add a predicate / noul probability question
       --choice <A,B,...> <INSTR>      Add a choice question (comma-separated options)
       --score <L1,L2,...> <INSTR>     Add a score question (comma-separated levels)
-      --questions <FILE>              Load questions JSON array from file
+      --questions <FILE>              Load questions JSON (array for openai, object for jev)
       --timeout <SECS>                Request timeout in seconds [default: 60]
       --retries <N>                   Max retries on transient errors [default: 3]
       --allow-insecure-http           Allow http:// for non-localhost URLs
@@ -39,6 +41,7 @@ Options:
 
 #[derive(Default)]
 struct Args {
+    provider: Option<String>,
     model: Option<String>,
     base_url: Option<String>,
     api_key_env: Option<String>,
@@ -74,21 +77,20 @@ fn run() -> Result<(), (u8, String)> {
     }
 }
 
-fn execute(mut args: Args) -> Result<(), (u8, String)> {
-    if let Some(path) = &args.questions_file {
-        args.questions.extend(load_questions_file(path)?);
+fn execute(args: Args) -> Result<(), (u8, String)> {
+    let proto = args.provider.or_else(|| env_non_empty("LDECIDE_PROVIDER")).unwrap_or_else(|| "openai".to_owned()).to_ascii_lowercase();
+    if proto != "openai" && proto != "jev" {
+        return Err((EXIT_USAGE, format!("unsupported provider '{proto}' (expected 'openai' or 'jev')")));
     }
-    if args.questions.is_empty() {
-        return Err((EXIT_USAGE, "missing questions: pass --predicate, --choice, --score, or --questions".to_owned()));
-    }
-    let model = args.model.or_else(|| env_non_empty("LDECIDE_MODEL")).unwrap_or_else(|| DEFAULT_MODEL.to_owned());
+    let default_model = if proto == "jev" { DEFAULT_JEV_MODEL } else { DEFAULT_OPENAI_MODEL };
+    let model = args.model.or_else(|| env_non_empty("LDECIDE_MODEL")).unwrap_or_else(|| default_model.to_owned());
     let input = resolve_input(&args.text_parts)?;
+    let body = build_decision_body(&proto, &model, &input, &args.questions, args.questions_file.as_deref())?;
     let base_url = resolve_base_url(Provider::OpenAi, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
     let key_file = args.api_key_file.or_else(|| env_non_empty("LCHAT_API_KEY_FILE").map(PathBuf::from));
     let api_key = resolve_optional_api_key(Provider::OpenAi, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = format!("{base_url}/decisions");
     let headers = provider_headers(Provider::OpenAi, api_key.as_deref());
-    let body = json!({ "model": model, "input": input, "questions": args.questions }).to_string();
     if args.dry_run {
         eprint!("{}", format_dry_run("POST", &url, &headers, Some(&body)));
         return Ok(());
@@ -101,10 +103,69 @@ fn execute(mut args: Args) -> Result<(), (u8, String)> {
         .map_err(|e| (e.code, e.message))
 }
 
-fn load_questions_file(path: &Path) -> Result<Vec<Value>, (u8, String)> {
+fn build_decision_body(
+    proto: &str,
+    model: &str,
+    input: &str,
+    cli_questions: &[Value],
+    file: Option<&Path>,
+) -> Result<String, (u8, String)> {
+    if proto == "jev" {
+        return build_jev_body(model, input, cli_questions, file);
+    }
+    let mut qs = cli_questions.to_vec();
+    if let Some(p) = file {
+        let val = load_json_file(p)?;
+        let arr = val.as_array().ok_or_else(|| (EXIT_USAGE, "--questions must be a JSON array for openai".to_owned()))?;
+        qs.extend(arr.iter().cloned());
+    }
+    if qs.is_empty() {
+        return Err((EXIT_USAGE, "missing questions: pass --predicate, --choice, --score, or --questions".to_owned()));
+    }
+    Ok(json!({ "model": model, "input": input, "questions": qs }).to_string())
+}
+
+fn build_jev_body(model: &str, state: &str, cli_questions: &[Value], file: Option<&Path>) -> Result<String, (u8, String)> {
+    let mut qmap = Map::new();
+    if let Some(p) = file {
+        let val = load_json_file(p)?;
+        let obj = val.as_object().ok_or_else(|| (EXIT_USAGE, "--questions must be a JSON object for jev".to_owned()))?;
+        for (k, v) in obj { qmap.insert(k.clone(), v.clone()); }
+    }
+    for (idx, q) in cli_questions.iter().enumerate() {
+        qmap.insert(format!("q{}", idx + 1), to_jev_question(q));
+    }
+    if qmap.is_empty() {
+        return Err((EXIT_USAGE, "missing questions: pass --predicate, --choice, --score, or --questions".to_owned()));
+    }
+    Ok(json!({ "model": model, "state": state, "questions": Value::Object(qmap) }).to_string())
+}
+
+fn to_jev_question(q: &Value) -> Value {
+    let instr = q.get("instructions").and_then(Value::as_str).unwrap_or("");
+    match q.get("type").and_then(Value::as_str) {
+        Some("predicate") => json!({ "type": "noul", "instructions": instr }),
+        Some("choice") => {
+            let mut criteria = Map::new();
+            if let Some(arr) = q.get("choices").and_then(Value::as_array) {
+                for c in arr.iter().filter_map(Value::as_str) { criteria.insert(c.into(), json!(c)); }
+            }
+            json!({ "type": "choice", "instructions": instr, "criteria": Value::Object(criteria) })
+        }
+        Some("score") => {
+            let mut criteria = Map::new();
+            if let Some(arr) = q.get("levels").and_then(Value::as_array) {
+                for l in arr.iter().filter_map(Value::as_str) { criteria.insert(l.into(), json!(l)); }
+            }
+            json!({ "type": "score", "instructions": instr, "criteria": Value::Object(criteria) })
+        }
+        _ => q.clone(),
+    }
+}
+
+fn load_json_file(path: &Path) -> Result<Value, (u8, String)> {
     let raw = fs::read_to_string(path).map_err(|e| (EXIT_RUNTIME, format!("failed reading '{}': {e}", path.display())))?;
-    let val: Value = serde_json::from_str(&raw).map_err(|e| (EXIT_USAGE, format!("invalid JSON in '{}': {e}", path.display())))?;
-    val.as_array().cloned().ok_or_else(|| (EXIT_USAGE, "--questions file must contain a JSON array".to_owned()))
+    serde_json::from_str(&raw).map_err(|e| (EXIT_USAGE, format!("invalid JSON in '{}': {e}", path.display())))
 }
 
 fn resolve_input(parts: &[String]) -> Result<String, (u8, String)> {
@@ -149,6 +210,7 @@ fn parse_next_arg(parser: &mut lexopt::Parser, args: &mut Args) -> Result<Step, 
     match arg {
         Short('h') | Long("help") => return Ok(Step::Early(Action::Help)),
         Short('V') | Long("version") => return Ok(Step::Early(Action::Version)),
+        Short('p') | Long("provider") => args.provider = Some(next_str(parser)?),
         Short('m') | Long("model") => args.model = Some(next_str(parser)?),
         Long("base-url") => args.base_url = Some(next_str(parser)?),
         Long("api-key-env") => args.api_key_env = Some(next_str(parser)?),
