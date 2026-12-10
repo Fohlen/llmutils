@@ -1,0 +1,14 @@
+{
+  "id": "resp_2",
+  "object": "response",
+  "status": "completed",
+  "model": "gpt-4o",
+  "output": [
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [{ "type": "output_text", "text": "Hi from responses" }]
+    }
+  ],
+  "usage": { "input_tokens": 4, "output_tokens": 3 }
+}
