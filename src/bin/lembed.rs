@@ -14,12 +14,13 @@ use serde_json::{Map, Value, json};
 const HELP: &str = "\
 Usage: lembed [OPTIONS] [TEXT...]
 
-Send text (stdin and/or args) to an OpenAI-compatible /embeddings endpoint and write raw JSON to stdout.
+Send text (stdin and/or args) to an OpenAI or Gemini embeddings endpoint and write raw JSON to stdout.
 
 Options:
   -K, --flags <FILE>           Load flags from file [env: LLMUTILS_FLAGS]
+  -p, --provider <openai|gemini> Provider protocol [default: openai, env: LEMBED_PROVIDER, LLMUTILS_PROVIDER]
   -m, --model <MODEL>          Embedding model ID [env: LEMBED_MODEL, LLMUTILS_MODEL]
-      --base-url <URL>         API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL]
+      --base-url <URL>         API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL, GEMINI_BASE_URL]
       --api-key-env <VAR>      Env var containing API key
       --api-key-file <PATH>    File containing API key [env: LLMUTILS_API_KEY_FILE]
       --dimensions <N>         Output vector dimensions (optional)
@@ -35,6 +36,7 @@ Options:
 
 #[derive(Default)]
 struct Args {
+    provider: Option<String>,
     model: Option<String>,
     base_url: Option<String>,
     api_key_env: Option<String>,
@@ -73,15 +75,20 @@ fn run() -> Result<(), (u8, String)> {
 }
 
 fn execute(args: Args) -> Result<(), (u8, String)> {
+    let proto_str = args.provider.or_else(|| env_first(&["LEMBED_PROVIDER", "LLMUTILS_PROVIDER"])).unwrap_or_else(|| "openai".to_owned());
+    let provider = match proto_str.trim().to_ascii_lowercase().as_str() {
+        "openai" => Provider::OpenAi,
+        "gemini" => Provider::Gemini,
+        other => return Err((EXIT_USAGE, format!("unsupported provider '{other}' (expected 'openai' or 'gemini')"))),
+    };
     let model = args.model.or_else(|| env_first(&["LEMBED_MODEL", "LLMUTILS_MODEL"]))
         .ok_or_else(|| (EXIT_USAGE, "missing model: pass -m/--model or set LEMBED_MODEL".to_owned()))?;
     let input = resolve_input(&args.text_parts, args.lines)?;
-    let base_url = resolve_base_url(Provider::OpenAi, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
+    let base_url = resolve_base_url(provider, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
     let key_file = args.api_key_file.or_else(|| env_non_empty("LLMUTILS_API_KEY_FILE").map(PathBuf::from));
-    let api_key = resolve_optional_api_key(Provider::OpenAi, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
-    let url = format!("{base_url}/embeddings");
-    let headers = provider_headers(Provider::OpenAi, api_key.as_deref());
-    let body = build_body(&model, input, args.dimensions, args.encoding_format.as_deref());
+    let api_key = resolve_optional_api_key(provider, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
+    let (url, body) = build_embed_request(provider, &base_url, &model, input, args.dimensions, args.encoding_format.as_deref());
+    let headers = provider_headers(provider, api_key.as_deref());
     if args.dry_run {
         eprint!("{}", format_dry_run("POST", &url, &headers, Some(&body)));
         return Ok(());
@@ -94,13 +101,40 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
         .map_err(|e| (e.code, e.message))
 }
 
-fn build_body(model: &str, input: Value, dimensions: Option<u32>, encoding: Option<&str>) -> String {
+fn build_embed_request(
+    provider: Provider,
+    base_url: &str,
+    model: &str,
+    input: Value,
+    dimensions: Option<u32>,
+    encoding: Option<&str>,
+) -> (String, String) {
+    if provider == Provider::Gemini {
+        return build_gemini_embed(base_url, model, input, dimensions);
+    }
     let mut obj = Map::new();
     obj.insert("model".into(), json!(model));
     obj.insert("input".into(), input);
     if let Some(d) = dimensions { obj.insert("dimensions".into(), json!(d)); }
     if let Some(fmt) = encoding { obj.insert("encoding_format".into(), json!(fmt)); }
-    Value::Object(obj).to_string()
+    (format!("{base_url}/embeddings"), Value::Object(obj).to_string())
+}
+
+fn build_gemini_embed(base_url: &str, model: &str, input: Value, dimensions: Option<u32>) -> (String, String) {
+    let m = model.strip_prefix("models/").unwrap_or(model);
+    let full_model = format!("models/{m}");
+    let make_req = |text: Value| {
+        let mut r = Map::new();
+        r.insert("model".into(), json!(full_model));
+        r.insert("content".into(), json!({"parts": [{"text": text}]}));
+        if let Some(d) = dimensions { r.insert("outputDimensionality".into(), json!(d)); }
+        Value::Object(r)
+    };
+    if let Value::Array(items) = input {
+        let reqs: Vec<Value> = items.into_iter().map(make_req).collect();
+        return (format!("{base_url}/models/{m}:batchEmbedContents"), json!({"requests": reqs}).to_string());
+    }
+    (format!("{base_url}/models/{m}:embedContent"), make_req(input).to_string())
 }
 
 fn resolve_input(parts: &[String], lines_mode: bool) -> Result<Value, (u8, String)> {
@@ -139,6 +173,7 @@ fn parse_next_arg(parser: &mut lexopt::Parser, args: &mut Args) -> Result<Step, 
     match arg {
         Short('h') | Long("help") => return Ok(Step::Early(Action::Help)),
         Short('V') | Long("version") => return Ok(Step::Early(Action::Version)),
+        Short('p') | Long("provider") => args.provider = Some(next_str(parser)?),
         Short('m') | Long("model") => args.model = Some(next_str(parser)?),
         Long("base-url") => args.base_url = Some(next_str(parser)?),
         Long("api-key-env") => args.api_key_env = Some(next_str(parser)?),
