@@ -3,11 +3,10 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::config::ConfigError;
+use crate::providers::anthropic;
 use crate::request::ChatProtocol;
-use crate::tools::{compile_anthropic_tools, compile_openai_chat_tools};
+use crate::tools::compile_openai_chat_tools;
 
-const DEFAULT_ANTHROPIC_MAX_TOKENS: u32 = 4096;
-const ANTHROPIC_STRUCTURED_BETA: &str = "structured-outputs-2025-11-13";
 const REQUEST_KEYS: &[&str] = &["input", "instructions", "text", "tools", "model", "reasoning"];
 
 pub struct CompiledRequest {
@@ -153,7 +152,7 @@ pub fn compile_request(
     match protocol {
         ChatProtocol::OpenAiResponses => Ok(compile_responses(obj, &model, ov)),
         ChatProtocol::OpenAiChat => compile_openai_chat(obj, &model, ov),
-        ChatProtocol::Anthropic => compile_anthropic(obj, &model, ov),
+        ChatProtocol::Anthropic => anthropic::compile_request(obj, &model, ov),
     }
 }
 
@@ -214,43 +213,6 @@ fn compile_openai_chat(
     Ok(CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() })
 }
 
-fn compile_anthropic(
-    src: &Map<String, Value>,
-    model: &str,
-    ov: &RequestOverrides,
-) -> Result<CompiledRequest, ConfigError> {
-    let messages = input_to_messages(src.get("input"), ChatProtocol::Anthropic)?;
-    let max_tokens = ov.max_tokens.or_else(|| u32_field(src, "max_output_tokens")).unwrap_or(DEFAULT_ANTHROPIC_MAX_TOKENS);
-    let mut out = Map::new();
-    out.insert("model".into(), json!(model));
-    out.insert("max_tokens".into(), json!(max_tokens));
-    out.insert("messages".into(), Value::Array(messages));
-    out.insert("stream".into(), json!(ov.stream));
-    if let Some(sys) = ov.system.as_deref().or_else(|| src.get("instructions").and_then(Value::as_str)) {
-        out.insert("system".into(), json!(sys));
-    }
-    if let Some(t) = ov.temperature.or_else(|| src.get("temperature").and_then(Value::as_f64)) {
-        out.insert("temperature".into(), json!(t));
-    }
-    let mut extra_headers = Vec::new();
-    if let Some(fmt) = json_schema_format(src) {
-        out.insert("output_config".into(), json!({
-            "format": {
-                "type": "json_schema",
-                "schema": fmt.get("schema").cloned().unwrap_or_else(|| json!({})),
-            }
-        }));
-        extra_headers.push(("anthropic-beta", ANTHROPIC_STRUCTURED_BETA.to_owned()));
-    }
-    if let Some(tools) = src.get("tools").and_then(Value::as_array) {
-        let compiled = compile_anthropic_tools(tools);
-        if !compiled.is_empty() {
-            out.insert("tools".into(), Value::Array(compiled));
-        }
-    }
-    Ok(CompiledRequest { body: Value::Object(out).to_string(), extra_headers })
-}
-
 fn input_to_messages(input: Option<&Value>, protocol: ChatProtocol) -> Result<Vec<Value>, ConfigError> {
     match input {
         Some(Value::String(s)) if !s.trim().is_empty() => Ok(vec![json!({"role": "user", "content": s})]),
@@ -284,14 +246,10 @@ fn item_to_message(item: &Value, protocol: ChatProtocol) -> Result<Value, Config
     }
 }
 
-fn function_call_to_message(item: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
+fn function_call_to_message(item: &Value, _protocol: ChatProtocol) -> Result<Value, ConfigError> {
     let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("");
     let name = item.get("name").and_then(Value::as_str).unwrap_or("");
     let args = item.get("arguments").and_then(Value::as_str).unwrap_or("{}");
-    if protocol == ChatProtocol::Anthropic {
-        let input: Value = serde_json::from_str(args).unwrap_or_else(|_| json!({}));
-        return Ok(json!({ "role": "assistant", "content": [{ "type": "tool_use", "id": call_id, "name": name, "input": input }] }));
-    }
     Ok(json!({
         "role": "assistant",
         "content": Value::Null,
@@ -299,12 +257,9 @@ fn function_call_to_message(item: &Value, protocol: ChatProtocol) -> Result<Valu
     }))
 }
 
-fn function_output_to_message(item: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
+fn function_output_to_message(item: &Value, _protocol: ChatProtocol) -> Result<Value, ConfigError> {
     let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("");
     let output = item.get("output").and_then(Value::as_str).unwrap_or("");
-    if protocol == ChatProtocol::Anthropic {
-        return Ok(json!({ "role": "user", "content": [{ "type": "tool_result", "tool_use_id": call_id, "content": output }] }));
-    }
     Ok(json!({ "role": "tool", "tool_call_id": call_id, "content": output }))
 }
 
@@ -320,47 +275,29 @@ fn part_to_wire(part: &Value, protocol: ChatProtocol) -> Result<Value, ConfigErr
     }
 }
 
-fn image_part_to_wire(part: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
+fn image_part_to_wire(part: &Value, _protocol: ChatProtocol) -> Result<Value, ConfigError> {
     let url = part
         .get("image_url")
         .and_then(Value::as_str)
         .ok_or_else(|| ConfigError::usage("input_image missing 'image_url'"))?;
-    if protocol == ChatProtocol::Anthropic {
-        let (mime, data) = parse_data_url(url)?;
-        return Ok(json!({ "type": "image", "source": { "type": "base64", "media_type": mime, "data": data } }));
-    }
     Ok(json!({ "type": "image_url", "image_url": { "url": url } }))
 }
 
-fn file_part_to_wire(part: &Value, protocol: ChatProtocol) -> Result<Value, ConfigError> {
+fn file_part_to_wire(part: &Value, _protocol: ChatProtocol) -> Result<Value, ConfigError> {
     let file_data = part
         .get("file_data")
         .and_then(Value::as_str)
         .ok_or_else(|| ConfigError::usage("input_file missing 'file_data'"))?;
     let filename = part.get("filename").and_then(Value::as_str).unwrap_or("document.pdf");
-    if protocol == ChatProtocol::Anthropic {
-        let (mime, data) = parse_data_url(file_data)?;
-        return Ok(json!({ "type": "document", "source": { "type": "base64", "media_type": mime, "data": data } }));
-    }
     Ok(json!({ "type": "file", "file": { "filename": filename, "file_data": file_data } }))
 }
 
-fn parse_data_url(url: &str) -> Result<(&str, &str), ConfigError> {
-    let rest = url
-        .strip_prefix("data:")
-        .ok_or_else(|| ConfigError::usage("Anthropic attachments require base64 data: URLs"))?;
-    let (mime, data) = rest
-        .split_once(";base64,")
-        .ok_or_else(|| ConfigError::usage("expected ';base64,' in data URL"))?;
-    Ok((mime, data))
-}
-
-fn json_schema_format(src: &Map<String, Value>) -> Option<&Map<String, Value>> {
+pub(crate) fn json_schema_format(src: &Map<String, Value>) -> Option<&Map<String, Value>> {
     let fmt = src.get("text")?.get("format")?.as_object()?;
     (fmt.get("type").and_then(Value::as_str) == Some("json_schema")).then_some(fmt)
 }
 
-fn u32_field(src: &Map<String, Value>, key: &str) -> Option<u32> {
+pub(crate) fn u32_field(src: &Map<String, Value>, key: &str) -> Option<u32> {
     src.get(key)?.as_u64().and_then(|v| u32::try_from(v).ok())
 }
 
