@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -7,11 +8,7 @@ pub const DEFAULT_MAX_BYTES: u64 = 20 * 1024 * 1024;
 const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 pub fn file_to_content_part(path: &Path, max_bytes: u64) -> Result<Value, String> {
-    let meta = fs::metadata(path).map_err(|e| format!("failed reading '{}': {e}", path.display()))?;
-    if meta.len() > max_bytes {
-        return Err(format!("'{}' exceeds {max_bytes} byte limit ({} bytes)", path.display(), meta.len()));
-    }
-    let bytes = fs::read(path).map_err(|e| format!("failed reading '{}': {e}", path.display()))?;
+    let bytes = read_capped_file(path, max_bytes)?;
     let name = path.display().to_string();
     if let Some(mime) = detect_image_mime(&bytes) {
         let url = format!("data:{mime};base64,{}", encode_base64(&bytes));
@@ -28,6 +25,22 @@ pub fn file_to_content_part(path: &Path, max_bytes: u64) -> Result<Value, String
         "type": "input_text",
         "text": format!("<document name=\"{name}\">\n{text}\n</document>"),
     }))
+}
+
+fn read_capped_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    let file = File::open(path).map_err(|e| format!("failed opening '{}': {e}", path.display()))?;
+    let meta = file.metadata().map_err(|e| format!("failed reading metadata '{}': {e}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("'{}' is not a regular file", path.display()));
+    }
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("failed reading '{}': {e}", path.display()))?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(format!("'{}' exceeds {max_bytes} byte limit", path.display()));
+    }
+    Ok(bytes)
 }
 
 pub fn append_attachment_parts(req: &mut Map<String, Value>, parts: Vec<Value>) -> Result<(), String> {
