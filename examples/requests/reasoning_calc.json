@@ -1,0 +1,6 @@
+{
+  "input": "A warehouse has 347 crates of 29 widgets each. Exactly 19^3 widgets are defective and removed. The remaining widgets are packed evenly into boxes of 16. How many full boxes are packed, and how many widgets are left over?",
+  "reasoning": {
+    "effort": "medium"
+  }
+}
