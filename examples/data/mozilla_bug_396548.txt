@@ -1,0 +1,6 @@
+Source: https://bugzilla.mozilla.org/show_bug.cgi?id=396548
+Product: Firefox / Theme
+Summary: Star icon in url bar autocomplete is partly or completely buried under scrollbar (covered, hidden)
+
+Description:
+See attached screenshot: the star icons in the URL bar autocomplete popup are partly buried under the vertical scrollbar on the right edge of the dropdown list.

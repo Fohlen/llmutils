@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "component": { "type": "string" },
+    "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+    "visual_defect": { "type": "string" },
+    "likely_cause": { "type": "string" },
+    "suggested_fix": { "type": "string" }
+  },
+  "required": ["component", "severity", "visual_defect", "likely_cause", "suggested_fix"],
+  "additionalProperties": false
+}
