@@ -50,30 +50,7 @@ brew install --formula https://raw.githubusercontent.com/Fohlen/llmutils/main/Fo
 cargo install --git https://github.com/Fohlen/llmutils
 ```
 
-### From source (with man pages)
-
-Requires Rust and `pandoc` (for man pages):
-
-```bash
-git clone https://github.com/Fohlen/llmutils.git
-cd llmutils
-make install            # builds tiny plumbing bins (--no-default-features) + HTTP bins + man pages
-```
-
-To build only the 9 zero-HTTP/zero-TLS plumbing utilities (`ltext`, `lthink`, `lmeta`, `lcalls`, `lmsg`, `lattach`, `lschema`, `ltools`, `lflags`):
-
-```bash
-cargo build --release --no-default-features --bins
-```
-
-### Debian / Ubuntu (`.deb`)
-
-```bash
-cargo install cargo-deb
-make build man
-cargo deb --no-build
-sudo dpkg -i target/debian/llmutils_*.deb
-```
+For building from source, man pages, plumbing-only builds, or `.deb` packaging, see [BUILD.md](./BUILD.md).
 
 ## Discovery & Configuration
 
