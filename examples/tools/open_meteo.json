@@ -1,0 +1,15 @@
+{
+  "type": "function",
+  "name": "get_current_weather",
+  "description": "Fetch current temperature and wind speed from Open-Meteo for the given coordinates.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "latitude": { "type": "number", "description": "Latitude in decimal degrees" },
+      "longitude": { "type": "number", "description": "Longitude in decimal degrees" }
+    },
+    "required": ["latitude", "longitude"],
+    "additionalProperties": false
+  },
+  "strict": true
+}
