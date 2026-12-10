@@ -1,0 +1,11 @@
+{
+  "model": "gpt-6-luna",
+  "answers": [
+    { "type": "predicate", "name": "damaged", "probability": 0.95 }
+  ],
+  "usage": {
+    "input_tokens": 42,
+    "output_tokens": 0,
+    "total_tokens": 42
+  }
+}
