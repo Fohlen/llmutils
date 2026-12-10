@@ -14,12 +14,12 @@ use llmutils::models::extract_model_ids;
 const HELP: &str = "\
 Usage: lmodels [OPTIONS]
 
-List available models from an OpenAI or Anthropic compatible /models endpoint.
+List available models from an OpenAI, Anthropic, or Gemini /models endpoint.
 
 Options:
-  -K, --flags <FILE>                 Load flags from file [env: LLMUTILS_FLAGS]
-  -p, --provider <openai|anthropic>  Provider protocol [env: LLMUTILS_PROVIDER]
-      --base-url <URL>               API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL]
+  -K, --flags <FILE>                      Load flags from file [env: LLMUTILS_FLAGS]
+  -p, --provider <openai|anthropic|gemini> Provider protocol [env: LLMUTILS_PROVIDER]
+      --base-url <URL>                    API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL, GEMINI_BASE_URL]
       --api-key-env <VAR>            Env var containing API key
       --api-key-file <PATH>          File containing API key [env: LLMUTILS_API_KEY_FILE]
       --raw                          Print raw /models JSON response untouched

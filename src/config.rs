@@ -28,16 +28,19 @@ pub enum Provider {
     OpenAi,
     /// Anthropic Messages API (`x-api-key` + `anthropic-version`).
     Anthropic,
+    /// Google Gemini API (`x-goog-api-key`).
+    Gemini,
 }
 
 impl Provider {
-    /// Parse `"openai"` or `"anthropic"` (case-insensitive).
+    /// Parse `"openai"`, `"anthropic"`, or `"gemini"` (case-insensitive).
     pub fn parse(value: &str) -> Result<Self, ConfigError> {
         match value.trim().to_ascii_lowercase().as_str() {
             "openai" => Ok(Self::OpenAi),
             "anthropic" => Ok(Self::Anthropic),
+            "gemini" => Ok(Self::Gemini),
             other => Err(ConfigError::usage(format!(
-                "unsupported provider '{other}' (expected 'openai' or 'anthropic')"
+                "unsupported provider '{other}' (expected 'openai', 'anthropic', or 'gemini')"
             ))),
         }
     }
@@ -47,6 +50,7 @@ impl Provider {
         match self {
             Self::OpenAi => "https://api.openai.com/v1",
             Self::Anthropic => "https://api.anthropic.com/v1",
+            Self::Gemini => "https://generativelanguage.googleapis.com/v1beta",
         }
     }
 
@@ -55,14 +59,16 @@ impl Provider {
         match self {
             Self::OpenAi => "OPENAI_API_KEY",
             Self::Anthropic => "ANTHROPIC_API_KEY",
+            Self::Gemini => "GEMINI_API_KEY",
         }
     }
 
-    /// Provider-specific base URL environment variable (`OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL`).
+    /// Provider-specific base URL environment variable (`OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` / `GEMINI_BASE_URL`).
     pub fn default_base_url_env(self) -> &'static str {
         match self {
             Self::OpenAi => "OPENAI_BASE_URL",
             Self::Anthropic => "ANTHROPIC_BASE_URL",
+            Self::Gemini => "GEMINI_BASE_URL",
         }
     }
 }

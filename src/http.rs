@@ -163,6 +163,9 @@ pub fn provider_headers(provider: Provider, api_key: Option<&str>) -> Vec<(&'sta
             headers.push(("anthropic-version", ANTHROPIC_VERSION.to_owned()));
             headers
         }
+        Provider::Gemini => api_key
+            .map(|k| vec![("x-goog-api-key", k.to_owned())])
+            .unwrap_or_default(),
     }
 }
 
@@ -180,7 +183,9 @@ pub fn format_dry_run(method: &str, url: &str, headers: &[(&str, String)], body:
 }
 
 fn is_secret_header(name: &str) -> bool {
-    name.eq_ignore_ascii_case("authorization") || name.eq_ignore_ascii_case("x-api-key")
+    name.eq_ignore_ascii_case("authorization")
+        || name.eq_ignore_ascii_case("x-api-key")
+        || name.eq_ignore_ascii_case("x-goog-api-key")
 }
 
 fn stream_to_writer(mut reader: impl Read, out: &mut dyn Write) -> Result<(), AttemptErr> {
@@ -270,6 +275,11 @@ mod tests {
         assert!(out.contains("x-api-key: [REDACTED]"));
         assert!(!out.contains("sk-ant-secret"));
         assert!(out.contains("anthropic-version: 2023-06-01"));
+
+        let g_headers = provider_headers(Provider::Gemini, Some("AIza-secret"));
+        let g_out = format_dry_run("GET", "https://generativelanguage.googleapis.com/v1beta/models", &g_headers, None);
+        assert!(g_out.contains("x-goog-api-key: [REDACTED]"));
+        assert!(!g_out.contains("AIza-secret"));
     }
 
     #[test]
