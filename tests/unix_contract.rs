@@ -1,10 +1,12 @@
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 fn run_with_bytes(bin: &str, args: &[&str], stdin_bytes: &[u8]) -> Output {
     let mut child = Command::new(bin)
@@ -157,4 +159,64 @@ fn parallel_execution_with_shared_flags_file_and_429_retries() {
     for h in handles { h.join().unwrap(); }
     let _ = fs::remove_file(&flags_path);
     drop(server);
+}
+
+#[test]
+fn aborts_upstream_http_stream_cleanly_on_downstream_close() {
+    let book_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/testdata/alice_in_wonderland.txt");
+    let book_lines: Vec<String> = fs::read_to_string(&book_path).unwrap().lines().map(str::to_owned).collect();
+    let total = book_lines.len();
+    let sent = Arc::new(AtomicUsize::new(0));
+    let sent_srv = Arc::clone(&sent);
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        read_http_req(&mut stream);
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n");
+        for (i, line) in book_lines.iter().enumerate() {
+            let chunk = serde_json::json!({"choices":[{"delta":{"content": format!("{line}\n")}}]});
+            if stream.write_all(format!("data: {chunk}\n\n").as_bytes()).is_err() {
+                break;
+            }
+            sent_srv.fetch_add(1, Ordering::Relaxed);
+            if i % 20 == 19 { thread::sleep(Duration::from_millis(2)); }
+        }
+    });
+
+    let mut lchat = Command::new(env!("CARGO_BIN_EXE_lchat"))
+        .args(["-m", "gpt-4o", "--base-url", &format!("http://{addr}/v1"), "read alice"])
+        .env_remove("LLMUTILS_BASE_URL")
+        .env_remove("OPENAI_BASE_URL")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let lchat_out = lchat.stdout.take().unwrap();
+    let mut ltext = Command::new(env!("CARGO_BIN_EXE_ltext"))
+        .stdin(Stdio::from(lchat_out))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let mut reader = BufReader::new(ltext.stdout.take().unwrap());
+    let mut line = String::new();
+    for _ in 0..5 {
+        line.clear();
+        assert!(reader.read_line(&mut line).unwrap() > 0);
+    }
+    drop(reader); // Simulate `| head -n 5`
+
+    let ltext_out = ltext.wait_with_output().unwrap();
+    let lchat_res = lchat.wait_with_output().unwrap();
+    let _ = server.join();
+
+    assert_eq!(ltext_out.status.code(), Some(0), "ltext stderr: {}", String::from_utf8_lossy(&ltext_out.stderr));
+    assert!(ltext_out.stderr.is_empty());
+    assert_eq!(lchat_res.status.code(), Some(0), "lchat stderr: {}", String::from_utf8_lossy(&lchat_res.stderr));
+    assert!(lchat_res.stderr.is_empty(), "expected empty lchat stderr, got: {}", String::from_utf8_lossy(&lchat_res.stderr));
+    assert!(sent.load(Ordering::Relaxed) < total, "upstream HTTP stream did not abort early");
 }

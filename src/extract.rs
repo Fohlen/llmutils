@@ -49,11 +49,13 @@ fn handle_single_json<R: BufRead, W: Write>(
         ExtractMode::Thinking => extract_json_thinking(&val),
         ExtractMode::Usage => extract_usage(&val).map(|u| u.to_string()),
     };
-    if let Some(content) = text {
-        write_bytes(out, content.as_bytes())?;
-        if trailing_newline && !content.is_empty() && !content.ends_with('\n') {
-            write_bytes(out, b"\n")?;
-        }
+    if let Some(content) = text
+        && write_bytes(out, content.as_bytes())?
+        && trailing_newline
+        && !content.is_empty()
+        && !content.ends_with('\n')
+    {
+        write_bytes(out, b"\n")?;
     }
     Ok(())
 }
@@ -63,15 +65,19 @@ fn handle_sse_stream<R: BufRead, W: Write>(
 ) -> Result<(), String> {
     let mut last_byte = None;
     let mut last_usage: Option<Value> = None;
-    process_sse_line(&first_line, out, mode, &mut last_byte, &mut last_usage)?;
+    if !process_sse_line(&first_line, out, mode, &mut last_byte, &mut last_usage)? {
+        return Ok(());
+    }
     let mut line = String::new();
     while reader.read_line(&mut line).map_err(|e| format!("read failed: {e}"))? > 0 {
-        process_sse_line(&line, out, mode, &mut last_byte, &mut last_usage)?;
+        if !process_sse_line(&line, out, mode, &mut last_byte, &mut last_usage)? {
+            return Ok(());
+        }
         line.clear();
     }
     if mode == ExtractMode::Usage && let Some(usage) = last_usage {
         let s = usage.to_string();
-        write_bytes(out, s.as_bytes())?;
+        if !write_bytes(out, s.as_bytes())? { return Ok(()); }
         last_byte = s.as_bytes().last().copied();
     }
     if trailing_newline && last_byte.is_some_and(|b| b != b'\n') {
@@ -82,13 +88,13 @@ fn handle_sse_stream<R: BufRead, W: Write>(
 
 fn process_sse_line<W: Write>(
     line: &str, out: &mut W, mode: ExtractMode, last_byte: &mut Option<u8>, last_usage: &mut Option<Value>,
-) -> Result<(), String> {
-    let Some(payload) = line.strip_prefix("data:").map(str::trim) else { return Ok(()); };
-    if payload.is_empty() || payload == "[DONE]" { return Ok(()); }
+) -> Result<bool, String> {
+    let Some(payload) = line.strip_prefix("data:").map(str::trim) else { return Ok(true); };
+    if payload.is_empty() || payload == "[DONE]" { return Ok(true); }
     let val: Value = serde_json::from_str(payload).map_err(|e| format!("invalid SSE JSON: {e}"))?;
     if mode == ExtractMode::Usage {
         if let Some(u) = extract_usage(&val) { *last_usage = Some(u); }
-        return Ok(());
+        return Ok(true);
     }
     let piece = match mode {
         ExtractMode::Text => extract_sse_text(&val),
@@ -96,16 +102,18 @@ fn process_sse_line<W: Write>(
         ExtractMode::Usage => None,
     };
     if let Some(text) = piece.filter(|t| !t.is_empty()) {
-        write_bytes(out, text.as_bytes())?;
+        if !write_bytes(out, text.as_bytes())? {
+            return Ok(false);
+        }
         *last_byte = text.as_bytes().last().copied();
     }
-    Ok(())
+    Ok(true)
 }
 
-fn write_bytes<W: Write>(out: &mut W, bytes: &[u8]) -> Result<(), String> {
+fn write_bytes<W: Write>(out: &mut W, bytes: &[u8]) -> Result<bool, String> {
     match out.write_all(bytes).and_then(|()| out.flush()) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(false),
         Err(e) => Err(format!("write failed: {e}")),
     }
 }
