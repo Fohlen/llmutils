@@ -7,11 +7,15 @@ set -euo pipefail
 export LLMUTILS_MODEL="${LLMUTILS_MODEL:-gpt-4o-mini}"
 dir="$(dirname "$0")"
 
-if [ -t 0 ]; then
-    git diff v0.2.0..v0.3.0 -- src/attach.rs
-else
-    cat
-fi \
+diff_text=""
+if [ ! -t 0 ]; then
+    diff_text="$(cat)"
+fi
+if [ -z "$diff_text" ]; then
+    diff_text="$(git diff v0.2.0..v0.3.0 -- src/attach.rs)"
+fi
+
+printf '%s\n' "$diff_text" \
     | lmsg -r system "Review this Rust diff for bugs, edge cases, and security issues." \
     | lschema "$dir/schemas/rust_review.schema.json" \
     | lchat --request \

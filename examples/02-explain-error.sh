@@ -8,11 +8,13 @@ set -euo pipefail
 
 export LLMUTILS_MODEL="${LLMUTILS_MODEL:-gpt-4o-mini}"
 
+err_output=""
 if [ "$#" -gt 0 ]; then
     err_output="$("$@" 2>&1 || true)"
 elif [ ! -t 0 ]; then
     err_output="$(cat)"
-else
+fi
+if [ -z "$err_output" ]; then
     err_output="error[E0382]: borrow of moved value: \`s\` (value moved into closure here, value borrowed here after move)"
 fi
 

@@ -8,11 +8,15 @@ set -euo pipefail
 
 dir="$(dirname "$0")"
 
-if [ -t 0 ]; then
-    jq -c '.airports[0]' "$dir/data/airports.json"
-else
-    cat
-fi \
+item=""
+if [ ! -t 0 ]; then
+    item="$(cat)"
+fi
+if [ -z "$item" ]; then
+    item="$(jq -c '.airports[0]' "$dir/data/airports.json")"
+fi
+
+printf '%s\n' "$item" \
     | ldecide \
         --predicate "Is this airport located in Europe?" \
         --choice "americas,europe,middle_east,asia_pacific" "Which region is this airport in?" \

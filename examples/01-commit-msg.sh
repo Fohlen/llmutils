@@ -6,13 +6,15 @@ set -euo pipefail
 
 export LLMUTILS_MODEL="${LLMUTILS_MODEL:-gpt-4o-mini}"
 
-if [ -t 0 ]; then
-    diff_input="$(git diff --staged)"
-    if [ -z "$diff_input" ]; then
-        diff_input="$(git diff v0.2.0..v0.3.0 --stat)"
-    fi
-else
+diff_input=""
+if [ ! -t 0 ]; then
     diff_input="$(cat)"
+fi
+if [ -z "$diff_input" ]; then
+    diff_input="$(git diff --staged)"
+fi
+if [ -z "$diff_input" ]; then
+    diff_input="$(git diff v0.2.0..v0.3.0 --stat)"
 fi
 
 printf '%s\n' "$diff_input" \
