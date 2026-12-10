@@ -2,9 +2,21 @@ use serde_json::{Map, Value, json};
 
 use crate::config::ConfigError;
 use crate::providers::{CompiledRequest, RequestOverrides, json_schema_format, u32_field};
+use crate::request::ChatRequest;
 
-const DEFAULT_ANTHROPIC_MAX_TOKENS: u32 = 4096;
+pub const DEFAULT_MAX_TOKENS: u32 = 4096;
 const ANTHROPIC_STRUCTURED_BETA: &str = "structured-outputs-2025-11-13";
+
+pub fn build_chat(req: &ChatRequest) -> Value {
+    let mut obj = Map::new();
+    obj.insert("model".into(), json!(req.model));
+    obj.insert("max_tokens".into(), json!(req.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS)));
+    obj.insert("messages".into(), json!([{"role": "user", "content": req.prompt}]));
+    obj.insert("stream".into(), json!(req.stream));
+    if let Some(sys) = &req.system { obj.insert("system".into(), json!(sys)); }
+    if let Some(temp) = req.temperature { obj.insert("temperature".into(), json!(temp)); }
+    Value::Object(obj)
+}
 
 pub fn compile_request(
     src: &Map<String, Value>,
@@ -12,7 +24,7 @@ pub fn compile_request(
     ov: &RequestOverrides,
 ) -> Result<CompiledRequest, ConfigError> {
     let messages = input_to_messages(src.get("input"))?;
-    let max_tokens = ov.max_tokens.or_else(|| u32_field(src, "max_output_tokens")).unwrap_or(DEFAULT_ANTHROPIC_MAX_TOKENS);
+    let max_tokens = ov.max_tokens.or_else(|| u32_field(src, "max_output_tokens")).unwrap_or(DEFAULT_MAX_TOKENS);
     let mut out = Map::new();
     out.insert("model".into(), json!(model));
     out.insert("max_tokens".into(), json!(max_tokens));

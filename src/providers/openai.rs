@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 
 use crate::config::{ConfigError, EXIT_RUNTIME, EXIT_USAGE};
 use crate::providers::{CompiledRequest, RequestOverrides, json_schema_format, u32_field};
+use crate::request::ChatRequest;
 
 pub const DEFAULT_DECISION_MODEL: &str = "gpt-6-luna";
 
@@ -42,6 +43,33 @@ pub fn compile_responses(src: &Map<String, Value>, model: &str, ov: &RequestOver
     if let Some(t) = ov.temperature { out.insert("temperature".into(), json!(t)); }
     if let Some(m) = ov.max_tokens { out.insert("max_output_tokens".into(), json!(m)); }
     CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() }
+}
+
+pub fn build_chat(req: &ChatRequest) -> Value {
+    let mut messages = Vec::new();
+    if let Some(sys) = &req.system {
+        messages.push(json!({"role": "system", "content": sys}));
+    }
+    messages.push(json!({"role": "user", "content": req.prompt}));
+    let mut obj = Map::new();
+    obj.insert("model".into(), json!(req.model));
+    obj.insert("messages".into(), Value::Array(messages));
+    obj.insert("stream".into(), json!(req.stream));
+    if req.stream { obj.insert("stream_options".into(), json!({"include_usage": true})); }
+    if let Some(temp) = req.temperature { obj.insert("temperature".into(), json!(temp)); }
+    if let Some(max) = req.max_tokens { obj.insert("max_tokens".into(), json!(max)); }
+    Value::Object(obj)
+}
+
+pub fn build_responses(req: &ChatRequest) -> Value {
+    let mut obj = Map::new();
+    obj.insert("model".into(), json!(req.model));
+    obj.insert("input".into(), json!(req.prompt));
+    obj.insert("stream".into(), json!(req.stream));
+    if let Some(sys) = &req.system { obj.insert("instructions".into(), json!(sys)); }
+    if let Some(temp) = req.temperature { obj.insert("temperature".into(), json!(temp)); }
+    if let Some(max) = req.max_tokens { obj.insert("max_output_tokens".into(), json!(max)); }
+    Value::Object(obj)
 }
 
 pub fn compile_chat(
