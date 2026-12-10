@@ -53,11 +53,17 @@ impl ChatProtocol {
 /// Parameters for a simple single-turn `lchat` prompt (without `--request`).
 #[derive(Debug, Clone)]
 pub struct ChatRequest {
+    /// Target model ID.
     pub model: String,
+    /// User prompt text.
     pub prompt: String,
+    /// Optional system prompt.
     pub system: Option<String>,
+    /// Optional sampling temperature.
     pub temperature: Option<f64>,
+    /// Optional maximum output tokens.
     pub max_tokens: Option<u32>,
+    /// Whether to request SSE streaming.
     pub stream: bool,
 }
 

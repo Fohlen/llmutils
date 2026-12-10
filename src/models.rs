@@ -1,5 +1,8 @@
+//! `/models` JSON response parser for `lmodels`.
+
 use serde_json::Value;
 
+/// Extract raw model IDs from an OpenAI- or Anthropic-compatible `{"data": [{"id": ...}]}` payload.
 pub fn extract_model_ids(body: &str) -> Result<Vec<String>, String> {
     let parsed: Value =
         serde_json::from_str(body).map_err(|err| format!("invalid JSON in /models response: {err}"))?;

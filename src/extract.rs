@@ -1,14 +1,24 @@
+//! Streaming JSON and SSE response extractors powering `ltext` and `lthink`.
+//!
+//! Stops reading immediately on `BrokenPipe` so downstream consumers like `| head -n 5`
+//! cleanly abort upstream HTTP streams.
+
 use std::io::{self, BufRead, Write};
 
 use serde_json::Value;
 
+/// Slice of a provider response to extract in [`extract_stream`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtractMode {
+    /// Assistant output text (`ltext`).
     Text,
+    /// Reasoning / thinking traces (`lthink`).
     Thinking,
+    /// Token usage JSON object.
     Usage,
 }
 
+/// Auto-detect JSON vs. SSE from `reader` and stream the requested [`ExtractMode`] to `out`.
 pub fn extract_stream<R: BufRead, W: Write>(
     mut reader: R,
     out: &mut W,

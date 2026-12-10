@@ -59,6 +59,8 @@
 //! assert!(compiled.body.contains("\"response_format\""));
 //! ```
 
+#![warn(missing_docs)]
+
 pub mod attach;
 pub mod calls;
 pub mod config;

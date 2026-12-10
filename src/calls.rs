@@ -1,16 +1,23 @@
+//! Tool/function call extractor powering `lcalls` across OpenAI Chat, Responses, and Anthropic.
+
 use std::collections::BTreeMap;
 use std::io::BufRead;
 
 use serde_json::{Value, json};
 
+/// Normalized tool/function invocation extracted from a provider response.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolCall {
+    /// Provider-assigned call identifier used to correlate tool results.
     pub call_id: String,
+    /// Invoked function/tool name.
     pub name: String,
+    /// Parsed JSON arguments object (or raw string if arguments were not valid JSON).
     pub arguments: Value,
 }
 
 impl ToolCall {
+    /// Serialize this call to the `lcalls` JSONL schema (`{"call_id","name","arguments"}`).
     pub fn to_json(&self) -> Value {
         json!({ "call_id": self.call_id, "name": self.name, "arguments": self.arguments })
     }
@@ -31,6 +38,7 @@ impl PartialCall {
     }
 }
 
+/// Extract all tool/function calls from a JSON or SSE provider response stream.
 pub fn extract_calls<R: BufRead>(mut reader: R) -> Result<Vec<ToolCall>, String> {
     let Some(first) = read_first_non_empty(&mut reader)? else { return Ok(Vec::new()); };
     if first.trim_start().starts_with('{') {

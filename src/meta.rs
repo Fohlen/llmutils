@@ -1,3 +1,5 @@
+//! Normalized response metadata (`id`, `model`, `finish_reason`, `usage`) extractor for `lmeta`.
+
 use std::io::BufRead;
 
 use serde_json::{Map, Value};
@@ -55,6 +57,7 @@ impl MetaAcc {
     }
 }
 
+/// Extract normalized metadata (`id`, `model`, `finish_reason`, `usage`) from a JSON or SSE stream.
 pub fn extract_meta<R: BufRead>(mut reader: R) -> Result<Value, String> {
     let Some(first_line) = read_first_non_empty(&mut reader)? else {
         return Ok(Value::Object(Map::new()));
