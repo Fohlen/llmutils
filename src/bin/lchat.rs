@@ -5,8 +5,7 @@ use std::process::ExitCode;
 
 use lexopt::prelude::*;
 use llmutils::config::{
-    ConfigError, EXIT_OK, EXIT_USAGE, env_first, env_non_empty, resolve_base_url,
-    resolve_optional_api_key,
+    ConfigError, EXIT_OK, EXIT_USAGE, env_non_empty, resolve_base_url, resolve_optional_api_key,
 };
 use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
@@ -21,11 +20,11 @@ Send a prompt (stdin and/or args) to an LLM provider and write the raw response 
 Options:
   -K, --flags <FILE>           Load flags from file [env: LLMUTILS_FLAGS]
   -p, --provider <PROTOCOL>    openai-chat | openai-responses | anthropic [env: LLMUTILS_PROVIDER]
-  -m, --model <MODEL>          Model ID [env: LLMUTILS_MODEL, LCHAT_MODEL]
+  -m, --model <MODEL>          Model ID [env: LLMUTILS_MODEL]
       --base-url <URL>         API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL]
       --api-key-env <VAR>      Env var containing API key
       --api-key-file <PATH>    File containing API key [env: LLMUTILS_API_KEY_FILE]
-  -s, --system <TEXT>          System prompt [env: LLMUTILS_SYSTEM, LCHAT_SYSTEM]
+  -s, --system <TEXT>          System prompt [env: LLMUTILS_SYSTEM]
       --system-file <PATH>     Read system prompt from file
   -t, --temperature <FLOAT>    Sampling temperature
       --max-tokens <INT>       Max output tokens (default 4096 for anthropic)
@@ -85,13 +84,13 @@ fn run() -> Result<(), (u8, String)> {
 }
 
 fn execute(args: Args) -> Result<(), (u8, String)> {
-    let proto_str = args.provider.clone().or_else(|| env_first(&["LLMUTILS_PROVIDER", "LCHAT_PROVIDER"])).unwrap_or_else(|| "openai-chat".to_owned());
+    let proto_str = args.provider.clone().or_else(|| env_non_empty("LLMUTILS_PROVIDER")).unwrap_or_else(|| "openai-chat".to_owned());
     let protocol = ChatProtocol::parse(&proto_str).map_err(cfg_err)?;
     let system = resolve_system(args.system.clone(), args.system_file.as_deref())?;
     let compiled = build_request(&args, protocol, system)?;
     let provider = protocol.provider();
     let base_url = resolve_base_url(provider, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
-    let key_file = args.api_key_file.or_else(|| env_first(&["LLMUTILS_API_KEY_FILE", "LCHAT_API_KEY_FILE"]).map(PathBuf::from));
+    let key_file = args.api_key_file.or_else(|| env_non_empty("LLMUTILS_API_KEY_FILE").map(PathBuf::from));
     let api_key = resolve_optional_api_key(provider, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = protocol.endpoint(&base_url);
     let mut headers = provider_headers(provider, api_key.as_deref());
@@ -100,8 +99,8 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
         eprint!("{}", format_dry_run("POST", &url, &headers, Some(&compiled.body)));
         return Ok(());
     }
-    let timeout = args.timeout.or_else(|| parse_env_num(&["LLMUTILS_TIMEOUT", "LCHAT_TIMEOUT"])).unwrap_or(120);
-    let retries = args.retries.or_else(|| parse_env_num(&["LLMUTILS_RETRIES", "LCHAT_RETRIES"])).unwrap_or(3);
+    let timeout = args.timeout.or_else(|| parse_env_num("LLMUTILS_TIMEOUT")).unwrap_or(120);
+    let retries = args.retries.or_else(|| parse_env_num("LLMUTILS_RETRIES")).unwrap_or(3);
     let mut stdout = io::stdout().lock();
     HttpClient::new(timeout, retries, args.verbose)
         .post_json_stream(&url, &headers, &compiled.body, &mut stdout)
@@ -109,13 +108,13 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
 }
 
 fn build_request(args: &Args, protocol: ChatProtocol, system: Option<String>) -> Result<CompiledRequest, (u8, String)> {
-    let model = args.model.clone().or_else(|| env_first(&["LLMUTILS_MODEL", "LCHAT_MODEL"]));
+    let model = args.model.clone().or_else(|| env_non_empty("LLMUTILS_MODEL"));
     if args.request {
         let raw = read_stdin_if_piped()?;
         let ov = RequestOverrides { model, system, temperature: args.temperature, max_tokens: args.max_tokens, stream: !args.no_stream };
         return compile_request(protocol, &raw, &ov).map_err(cfg_err);
     }
-    let model = model.ok_or_else(|| (EXIT_USAGE, "missing model: pass -m/--model or set LCHAT_MODEL".to_owned()))?;
+    let model = model.ok_or_else(|| (EXIT_USAGE, "missing model: pass -m/--model or set LLMUTILS_MODEL".to_owned()))?;
     let prompt = resolve_prompt(&args.prompt_parts)?;
     let body = build_chat_body(protocol, &ChatRequest {
         model, prompt, system, temperature: args.temperature, max_tokens: args.max_tokens, stream: !args.no_stream,
@@ -148,7 +147,7 @@ fn resolve_system(inline: Option<String>, file: Option<&Path>) -> Result<Option<
         let text = fs::read_to_string(path).map_err(|e| (EXIT_USAGE, format!("failed reading '{}': {e}", path.display())))?;
         return Ok(Some(text));
     }
-    Ok(inline.or_else(|| env_first(&["LLMUTILS_SYSTEM", "LCHAT_SYSTEM"])))
+    Ok(inline.or_else(|| env_non_empty("LLMUTILS_SYSTEM")))
 }
 
 fn parse_args() -> Result<Action, (u8, String)> {
@@ -201,8 +200,8 @@ fn next_num<T: std::str::FromStr>(parser: &mut lexopt::Parser, flag: &str) -> Re
     next_str(parser)?.parse::<T>().map_err(|_| (EXIT_USAGE, format!("invalid numeric value for {flag}")))
 }
 
-fn parse_env_num<T: std::str::FromStr>(names: &[&str]) -> Option<T> {
-    env_first(names)?.parse::<T>().ok()
+fn parse_env_num<T: std::str::FromStr>(name: &str) -> Option<T> {
+    env_non_empty(name)?.parse::<T>().ok()
 }
 
 fn cfg_err(err: ConfigError) -> (u8, String) {

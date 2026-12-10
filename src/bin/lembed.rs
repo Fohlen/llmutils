@@ -73,11 +73,11 @@ fn run() -> Result<(), (u8, String)> {
 }
 
 fn execute(args: Args) -> Result<(), (u8, String)> {
-    let model = args.model.or_else(|| env_first(&["LEMBED_MODEL", "LLMUTILS_MODEL", "LCHAT_MODEL"]))
+    let model = args.model.or_else(|| env_first(&["LEMBED_MODEL", "LLMUTILS_MODEL"]))
         .ok_or_else(|| (EXIT_USAGE, "missing model: pass -m/--model or set LEMBED_MODEL".to_owned()))?;
     let input = resolve_input(&args.text_parts, args.lines)?;
     let base_url = resolve_base_url(Provider::OpenAi, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
-    let key_file = args.api_key_file.or_else(|| env_first(&["LLMUTILS_API_KEY_FILE", "LCHAT_API_KEY_FILE"]).map(PathBuf::from));
+    let key_file = args.api_key_file.or_else(|| env_non_empty("LLMUTILS_API_KEY_FILE").map(PathBuf::from));
     let api_key = resolve_optional_api_key(Provider::OpenAi, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = format!("{base_url}/embeddings");
     let headers = provider_headers(Provider::OpenAi, api_key.as_deref());
@@ -86,8 +86,8 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
         eprint!("{}", format_dry_run("POST", &url, &headers, Some(&body)));
         return Ok(());
     }
-    let timeout = args.timeout.or_else(|| parse_env_num(&["LLMUTILS_TIMEOUT", "LCHAT_TIMEOUT"])).unwrap_or(60);
-    let retries = args.retries.or_else(|| parse_env_num(&["LLMUTILS_RETRIES", "LCHAT_RETRIES"])).unwrap_or(3);
+    let timeout = args.timeout.or_else(|| parse_env_num("LLMUTILS_TIMEOUT")).unwrap_or(60);
+    let retries = args.retries.or_else(|| parse_env_num("LLMUTILS_RETRIES")).unwrap_or(3);
     let mut stdout = io::stdout().lock();
     HttpClient::new(timeout, retries, args.verbose)
         .post_json_stream(&url, &headers, &body, &mut stdout)
@@ -172,8 +172,8 @@ fn next_num<T: std::str::FromStr>(parser: &mut lexopt::Parser, flag: &str) -> Re
     next_str(parser)?.parse::<T>().map_err(|_| (EXIT_USAGE, format!("invalid numeric value for {flag}")))
 }
 
-fn parse_env_num<T: std::str::FromStr>(names: &[&str]) -> Option<T> {
-    env_first(names)?.parse::<T>().ok()
+fn parse_env_num<T: std::str::FromStr>(name: &str) -> Option<T> {
+    env_non_empty(name)?.parse::<T>().ok()
 }
 
 fn cfg_err(err: ConfigError) -> (u8, String) { (err.code, err.message) }

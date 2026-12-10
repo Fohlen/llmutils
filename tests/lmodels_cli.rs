@@ -33,13 +33,14 @@ fn spawn_mock_server(responses: Vec<String>) -> (String, thread::JoinHandle<Vec<
 
 fn lmodels_cmd() -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_lmodels"));
-    cmd.env_remove("LCHAT_API_KEY")
+    cmd.env_remove("LLMUTILS_API_KEY")
         .env_remove("OPENAI_API_KEY")
         .env_remove("ANTHROPIC_API_KEY")
-        .env_remove("LCHAT_BASE_URL")
+        .env_remove("LLMUTILS_BASE_URL")
         .env_remove("OPENAI_BASE_URL")
         .env_remove("ANTHROPIC_BASE_URL")
-        .env_remove("LCHAT_PROVIDER");
+        .env_remove("LLMUTILS_PROVIDER")
+        .env_remove("LLMUTILS_FLAGS");
     cmd
 }
 

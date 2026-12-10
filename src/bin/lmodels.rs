@@ -4,8 +4,8 @@ use std::process::ExitCode;
 
 use lexopt::prelude::*;
 use llmutils::config::{
-    ConfigError, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, Provider, env_first, env_non_empty,
-    resolve_base_url, resolve_optional_api_key,
+    ConfigError, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, Provider, env_non_empty, resolve_base_url,
+    resolve_optional_api_key,
 };
 use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
@@ -76,10 +76,10 @@ fn run() -> Result<(), (u8, String)> {
 }
 
 fn execute(args: Args) -> Result<(), (u8, String)> {
-    let provider_str = args.provider.or_else(|| env_first(&["LLMUTILS_PROVIDER", "LCHAT_PROVIDER"])).unwrap_or_else(|| "openai".to_owned());
+    let provider_str = args.provider.or_else(|| env_non_empty("LLMUTILS_PROVIDER")).unwrap_or_else(|| "openai".to_owned());
     let provider = Provider::parse(&provider_str).map_err(cfg_err)?;
     let base_url = resolve_base_url(provider, args.base_url.as_deref(), args.allow_insecure_http, env_non_empty).map_err(cfg_err)?;
-    let key_file = args.api_key_file.or_else(|| env_first(&["LLMUTILS_API_KEY_FILE", "LCHAT_API_KEY_FILE"]).map(PathBuf::from));
+    let key_file = args.api_key_file.or_else(|| env_non_empty("LLMUTILS_API_KEY_FILE").map(PathBuf::from));
     let api_key = resolve_optional_api_key(provider, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = format!("{base_url}/models");
     let headers = provider_headers(provider, api_key.as_deref());
@@ -87,8 +87,8 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
         eprint!("{}", format_dry_run("GET", &url, &headers, None));
         return Ok(());
     }
-    let timeout = args.timeout.or_else(|| parse_env_num(&["LLMUTILS_TIMEOUT", "LCHAT_TIMEOUT"])).unwrap_or(30);
-    let retries = args.retries.or_else(|| parse_env_num(&["LLMUTILS_RETRIES", "LCHAT_RETRIES"])).unwrap_or(3);
+    let timeout = args.timeout.or_else(|| parse_env_num("LLMUTILS_TIMEOUT")).unwrap_or(30);
+    let retries = args.retries.or_else(|| parse_env_num("LLMUTILS_RETRIES")).unwrap_or(3);
     let body = HttpClient::new(timeout, retries, args.verbose)
         .get_text(&url, &headers)
         .map_err(|e| (e.code, e.message))?;
@@ -152,8 +152,8 @@ fn next_num<T: std::str::FromStr>(parser: &mut lexopt::Parser, flag: &str) -> Re
     next_str(parser)?.parse::<T>().map_err(|_| (EXIT_USAGE, format!("invalid numeric value for {flag}")))
 }
 
-fn parse_env_num<T: std::str::FromStr>(names: &[&str]) -> Option<T> {
-    env_first(names)?.parse::<T>().ok()
+fn parse_env_num<T: std::str::FromStr>(name: &str) -> Option<T> {
+    env_non_empty(name)?.parse::<T>().ok()
 }
 
 fn cfg_err(err: ConfigError) -> (u8, String) {

@@ -33,8 +33,8 @@ fn generates_flags_from_models_json_and_feeds_lchat_k() {
 
     let dry = Command::new(env!("CARGO_BIN_EXE_lchat"))
         .args(["-K", tmp_path.to_str().unwrap(), "--dry-run", "hello"])
-        .env_remove("LCHAT_MODEL")
-        .env_remove("LCHAT_BASE_URL")
+        .env_remove("LLMUTILS_MODEL")
+        .env_remove("LLMUTILS_BASE_URL")
         .env_remove("OPENAI_BASE_URL")
         .stdin(Stdio::null())
         .output()
@@ -46,8 +46,8 @@ fn generates_flags_from_models_json_and_feeds_lchat_k() {
 
     let overridden = Command::new(env!("CARGO_BIN_EXE_lchat"))
         .args(["--dry-run", "-m", "override-model", "hello"])
-        .env("LCHAT_FLAGS", &tmp_path)
-        .env_remove("LCHAT_MODEL")
+        .env("LLMUTILS_FLAGS", &tmp_path)
+        .env_remove("LLMUTILS_MODEL")
         .stdin(Stdio::null())
         .output()
         .unwrap();

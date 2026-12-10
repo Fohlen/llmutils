@@ -60,7 +60,7 @@ fn spawn_mock_server(responses: Vec<String>) -> (String, thread::JoinHandle<Vec<
 
 fn lchat_cmd() -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_lchat"));
-    for var in ["LCHAT_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "LCHAT_BASE_URL", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "LCHAT_PROVIDER", "LCHAT_MODEL", "LCHAT_SYSTEM"] {
+    for var in ["LLMUTILS_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "LLMUTILS_BASE_URL", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "LLMUTILS_PROVIDER", "LLMUTILS_MODEL", "LLMUTILS_SYSTEM", "LLMUTILS_FLAGS"] {
         cmd.env_remove(var);
     }
     cmd

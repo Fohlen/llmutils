@@ -45,7 +45,7 @@ fn spawn_mock_server(responses: Vec<String>) -> (String, thread::JoinHandle<Vec<
 
 fn ldecide_cmd() -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ldecide"));
-    for var in ["LCHAT_API_KEY", "OPENAI_API_KEY", "LCHAT_BASE_URL", "OPENAI_BASE_URL", "LDECIDE_MODEL", "LCHAT_FLAGS"] {
+    for var in ["LLMUTILS_API_KEY", "OPENAI_API_KEY", "LLMUTILS_BASE_URL", "OPENAI_BASE_URL", "LDECIDE_MODEL", "LDECIDE_PROVIDER", "LLMUTILS_FLAGS"] {
         cmd.env_remove(var);
     }
     cmd

@@ -149,7 +149,7 @@ pub fn compile_request(
         .model
         .clone()
         .or_else(|| obj.get("model").and_then(Value::as_str).map(str::to_owned))
-        .ok_or_else(|| ConfigError::usage("missing model: pass -m/--model, LCHAT_MODEL, or set 'model' in request"))?;
+        .ok_or_else(|| ConfigError::usage("missing model: pass -m/--model, LLMUTILS_MODEL, or set 'model' in request"))?;
     match protocol {
         ChatProtocol::OpenAiResponses => Ok(compile_responses(obj, &model, ov)),
         ChatProtocol::OpenAiChat => compile_openai_chat(obj, &model, ov),

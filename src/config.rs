@@ -97,7 +97,6 @@ where
     let raw = explicit
         .map(str::to_owned)
         .or_else(|| lookup_env("LLMUTILS_BASE_URL"))
-        .or_else(|| lookup_env("LCHAT_BASE_URL"))
         .or_else(|| lookup_env(provider.default_base_url_env()))
         .unwrap_or_else(|| provider.default_base_url().to_owned());
     validate_base_url(&raw, allow_insecure_http)
@@ -165,9 +164,7 @@ where
             .ok_or_else(|| ConfigError::auth(format!("API key env var '{var}' is not set or empty")));
     }
     let fallback = provider.default_api_key_env();
-    Ok(lookup_env("LLMUTILS_API_KEY")
-        .or_else(|| lookup_env("LCHAT_API_KEY"))
-        .or_else(|| lookup_env(fallback)))
+    Ok(lookup_env("LLMUTILS_API_KEY").or_else(|| lookup_env(fallback)))
 }
 
 pub fn resolve_api_key<F>(
@@ -221,7 +218,6 @@ mod tests {
     fn resolves_api_key_precedence() {
         let env = |name: &str| match name {
             "LLMUTILS_API_KEY" => Some("llmutils-key".to_owned()),
-            "LCHAT_API_KEY" => Some("shared-key".to_owned()),
             "OPENAI_API_KEY" => Some("openai-key".to_owned()),
             "CUSTOM_KEY" => Some("custom-key".to_owned()),
             _ => None,
