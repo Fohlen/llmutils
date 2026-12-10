@@ -1,0 +1,17 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "gemini-4-neon",
+      "object": "model",
+      "context_length": 1048576,
+      "max_output_tokens": 65536,
+      "capabilities": {
+        "input_modalities": ["text", "image"],
+        "supports_reasoning": true,
+        "supports_response_schema": true,
+        "supports_tool_choice": true
+      }
+    }
+  ]
+}
