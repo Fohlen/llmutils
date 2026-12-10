@@ -1,8 +1,8 @@
 class Llmutils < Formula
   desc "Small, focused, composable Unix utilities for interacting with LLMs"
-  homepage "https://github.com/OWNER/llmutils"
-  # TODO: replace OWNER, tag, and sha256 once a release tarball is published
-  url "https://github.com/OWNER/llmutils/archive/refs/tags/v0.6.1.tar.gz"
+  homepage "https://github.com/Fohlen/llmutils"
+  # TODO: update sha256 once the v0.7.0 release tarball is published
+  url "https://github.com/Fohlen/llmutils/archive/refs/tags/v0.7.0.tar.gz"
   sha256 "REPLACE_WITH_TARBALL_SHA256"
   license "MIT"
 

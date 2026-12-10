@@ -1,9 +1,10 @@
 [package]
 name = "llmutils"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 description = "Small, focused, composable Unix utilities for interacting with LLMs"
 license = "MIT"
+repository = "https://github.com/Fohlen/llmutils"
 readme = "README.md"
 keywords = ["llm", "cli", "openai", "anthropic", "gemini"]
 categories = ["command-line-utilities"]
