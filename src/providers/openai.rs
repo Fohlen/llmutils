@@ -1,9 +1,10 @@
 use std::fs;
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::config::{EXIT_RUNTIME, EXIT_USAGE};
+use crate::providers::{CompiledRequest, RequestOverrides};
 
 pub const DEFAULT_DECISION_MODEL: &str = "gpt-6-luna";
 
@@ -31,4 +32,14 @@ pub fn build_decisions(
         ));
     }
     Ok(json!({ "model": model, "input": input, "questions": qs }).to_string())
+}
+
+pub fn compile_responses(src: &Map<String, Value>, model: &str, ov: &RequestOverrides) -> CompiledRequest {
+    let mut out = src.clone();
+    out.insert("model".into(), json!(model));
+    out.insert("stream".into(), json!(ov.stream));
+    if let Some(sys) = &ov.system { out.insert("instructions".into(), json!(sys)); }
+    if let Some(t) = ov.temperature { out.insert("temperature".into(), json!(t)); }
+    if let Some(m) = ov.max_tokens { out.insert("max_output_tokens".into(), json!(m)); }
+    CompiledRequest { body: Value::Object(out).to_string(), extra_headers: Vec::new() }
 }

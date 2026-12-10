@@ -10,7 +10,7 @@ use llmutils::config::{
 };
 use llmutils::flags::expand_env_args;
 use llmutils::http::{HttpClient, format_dry_run, provider_headers};
-use llmutils::openresponses::{CompiledRequest, RequestOverrides, compile_request};
+use llmutils::providers::{CompiledRequest, RequestOverrides, compile_request};
 use llmutils::request::{ChatProtocol, ChatRequest, build_chat_body};
 
 const HELP: &str = "\

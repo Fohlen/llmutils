@@ -1,7 +1,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::config::ConfigError;
-use crate::openresponses::{CompiledRequest, RequestOverrides, json_schema_format, u32_field};
+use crate::providers::{CompiledRequest, RequestOverrides, json_schema_format, u32_field};
 use crate::tools::compile_anthropic_tools;
 
 const DEFAULT_ANTHROPIC_MAX_TOKENS: u32 = 4096;
