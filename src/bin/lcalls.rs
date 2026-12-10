@@ -34,7 +34,7 @@ fn run() -> Result<(), (u8, String)> {
         Action::Run { pretty } => pretty,
     };
     let stdin = BufReader::new(io::stdin().lock());
-    let calls = extract_calls(stdin).map_err(|m| (EXIT_RUNTIME, m))?;
+    let calls = extract_calls(stdin)?;
     let mut stdout = io::stdout().lock();
     for call in calls {
         let val = call.to_json();

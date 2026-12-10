@@ -36,7 +36,7 @@ fn run() -> Result<(), (u8, String)> {
         Action::Run { pretty } => pretty,
     };
     let stdin = BufReader::new(io::stdin().lock());
-    let meta = extract_meta(stdin).map_err(|m| (EXIT_RUNTIME, m))?;
+    let meta = extract_meta(stdin)?;
     let rendered = if pretty {
         serde_json::to_string_pretty(&meta)
     } else {

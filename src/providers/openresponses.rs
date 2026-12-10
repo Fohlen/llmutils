@@ -8,6 +8,8 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::config::ExitError;
+
 const REQUEST_KEYS: &[&str] = &["input", "instructions", "text", "tools", "model", "reasoning"];
 
 /// Return `Some(map)` if `stdin_text` is a JSON object containing at least one
@@ -41,7 +43,7 @@ pub fn parse_or_wrap_input(stdin_text: &str) -> Map<String, Value> {
 ///
 /// Returns an error message if `role` is not one of `user`, `assistant`, `system`,
 /// or `developer`, or if an existing `input` field is neither a string nor an array.
-pub fn append_message(req: &mut Map<String, Value>, role: &str, text: &str) -> Result<(), String> {
+pub fn append_message(req: &mut Map<String, Value>, role: &str, text: &str) -> Result<(), ExitError> {
     let normalized = role.trim().to_ascii_lowercase();
     if normalized == "system" {
         let updated = match req.get("instructions").and_then(Value::as_str) {
@@ -55,9 +57,9 @@ pub fn append_message(req: &mut Map<String, Value>, role: &str, text: &str) -> R
         "user" | "developer" => "input_text",
         "assistant" => "output_text",
         other => {
-            return Err(format!(
+            return Err(ExitError::usage(format!(
                 "unsupported role '{other}' (expected user, assistant, system, or developer)"
-            ));
+            )));
         }
     };
     let items = ensure_input_array(req)?;
@@ -69,7 +71,7 @@ pub fn append_message(req: &mut Map<String, Value>, role: &str, text: &str) -> R
     Ok(())
 }
 
-fn ensure_input_array(req: &mut Map<String, Value>) -> Result<&mut Vec<Value>, String> {
+fn ensure_input_array(req: &mut Map<String, Value>) -> Result<&mut Vec<Value>, ExitError> {
     if let Some(Value::String(prev)) = req.get("input").cloned() {
         req.insert(
             "input".into(),
@@ -79,7 +81,7 @@ fn ensure_input_array(req: &mut Map<String, Value>) -> Result<&mut Vec<Value>, S
     let entry = req.entry("input").or_insert_with(|| Value::Array(Vec::new()));
     entry
         .as_array_mut()
-        .ok_or_else(|| "existing 'input' field is not a string or array".to_owned())
+        .ok_or_else(|| ExitError::usage("existing 'input' field is not a string or array"))
 }
 
 /// Attach a `text.format` JSON Schema constraint to an Open Responses request object.
@@ -93,10 +95,10 @@ pub fn attach_json_schema(
     name: &str,
     strict: bool,
     schema: Value,
-) -> Result<(), String> {
+) -> Result<(), ExitError> {
     validate_schema_name(name)?;
     if !schema.is_object() {
-        return Err("schema must be a JSON object".to_owned());
+        return Err(ExitError::usage("schema must be a JSON object"));
     }
     let format = json!({
         "type": "json_schema",
@@ -107,7 +109,7 @@ pub fn attach_json_schema(
     let text_entry = req.entry("text").or_insert_with(|| Value::Object(Map::new()));
     let text_obj = text_entry
         .as_object_mut()
-        .ok_or_else(|| "existing 'text' field is not a JSON object".to_owned())?;
+        .ok_or_else(|| ExitError::usage("existing 'text' field is not a JSON object"))?;
     text_obj.insert("format".into(), format);
     Ok(())
 }
@@ -127,14 +129,14 @@ pub fn derive_schema_name(path: &Path, schema: &Value) -> String {
     if cleaned.is_empty() { "response".to_owned() } else { cleaned }
 }
 
-fn validate_schema_name(name: &str) -> Result<(), String> {
+fn validate_schema_name(name: &str) -> Result<(), ExitError> {
     let valid = !name.is_empty()
         && name.len() <= 64
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
     if valid {
         Ok(())
     } else {
-        Err(format!("invalid schema name '{name}' (must be 1..=64 chars of [a-zA-Z0-9_-])"))
+        Err(ExitError::usage(format!("invalid schema name '{name}' (must be 1..=64 chars of [a-zA-Z0-9_-])")))
     }
 }
 

@@ -2,7 +2,7 @@ use std::io::{self, BufReader};
 use std::process::ExitCode;
 
 use lexopt::prelude::*;
-use llmutils::config::{EXIT_OK, EXIT_RUNTIME, EXIT_USAGE};
+use llmutils::config::{EXIT_OK, EXIT_USAGE};
 use llmutils::extract::{ExtractMode, extract_stream};
 
 const HELP: &str = "\
@@ -37,8 +37,8 @@ fn run() -> Result<(), (u8, String)> {
     };
     let stdin = BufReader::new(io::stdin().lock());
     let mut stdout = io::stdout().lock();
-    extract_stream(stdin, &mut stdout, ExtractMode::Text, trailing_newline)
-        .map_err(|msg| (EXIT_RUNTIME, msg))
+    extract_stream(stdin, &mut stdout, ExtractMode::Text, trailing_newline)?;
+    Ok(())
 }
 
 fn parse_args() -> Result<Action, (u8, String)> {

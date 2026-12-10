@@ -5,6 +5,8 @@ use std::io::BufRead;
 
 use serde_json::{Value, json};
 
+use crate::config::ExitError;
+
 /// Normalized tool/function invocation extracted from a provider response.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolCall {
@@ -39,27 +41,27 @@ impl PartialCall {
 }
 
 /// Extract all tool/function calls from a JSON or SSE provider response stream.
-pub fn extract_calls<R: BufRead>(mut reader: R) -> Result<Vec<ToolCall>, String> {
+pub fn extract_calls<R: BufRead>(mut reader: R) -> Result<Vec<ToolCall>, ExitError> {
     let Some(first) = read_first_non_empty(&mut reader)? else { return Ok(Vec::new()); };
     if first.trim_start().starts_with('{') {
         let mut buf = first;
-        reader.read_to_string(&mut buf).map_err(|e| format!("read failed: {e}"))?;
-        let val: Value = serde_json::from_str(&buf).map_err(|e| format!("invalid JSON: {e}"))?;
+        reader.read_to_string(&mut buf).map_err(|e| ExitError::runtime(format!("read failed: {e}")))?;
+        let val: Value = serde_json::from_str(&buf).map_err(|e| ExitError::runtime(format!("invalid JSON: {e}")))?;
         return Ok(extract_json_calls(&val));
     }
     let mut acc: BTreeMap<String, PartialCall> = BTreeMap::new();
     absorb_sse_line(&first, &mut acc)?;
     let mut line = String::new();
-    while reader.read_line(&mut line).map_err(|e| format!("read failed: {e}"))? > 0 {
+    while reader.read_line(&mut line).map_err(|e| ExitError::runtime(format!("read failed: {e}")))? > 0 {
         absorb_sse_line(&line, &mut acc)?;
         line.clear();
     }
     Ok(acc.into_values().filter(|c| !c.name.is_empty()).map(PartialCall::finish).collect())
 }
 
-fn read_first_non_empty<R: BufRead>(reader: &mut R) -> Result<Option<String>, String> {
+fn read_first_non_empty<R: BufRead>(reader: &mut R) -> Result<Option<String>, ExitError> {
     let mut line = String::new();
-    while reader.read_line(&mut line).map_err(|e| format!("read failed: {e}"))? > 0 {
+    while reader.read_line(&mut line).map_err(|e| ExitError::runtime(format!("read failed: {e}")))? > 0 {
         if !line.trim().is_empty() { return Ok(Some(line)); }
         line.clear();
     }
@@ -113,10 +115,10 @@ fn parse_gemini_call(v: &Value) -> Option<ToolCall> {
     Some(ToolCall { call_id, name, arguments })
 }
 
-fn absorb_sse_line(line: &str, acc: &mut BTreeMap<String, PartialCall>) -> Result<(), String> {
+fn absorb_sse_line(line: &str, acc: &mut BTreeMap<String, PartialCall>) -> Result<(), ExitError> {
     let Some(payload) = line.strip_prefix("data:").map(str::trim) else { return Ok(()); };
     if payload.is_empty() || payload == "[DONE]" { return Ok(()); }
-    let v: Value = serde_json::from_str(payload).map_err(|e| format!("invalid SSE JSON: {e}"))?;
+    let v: Value = serde_json::from_str(payload).map_err(|e| ExitError::runtime(format!("invalid SSE JSON: {e}")))?;
     absorb_openai_chat_sse(&v, acc);
     absorb_responses_sse(&v, acc);
     absorb_anthropic_sse(&v, acc);

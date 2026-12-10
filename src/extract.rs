@@ -7,6 +7,8 @@ use std::io::{self, BufRead, Write};
 
 use serde_json::Value;
 
+use crate::config::ExitError;
+
 /// Slice of a provider response to extract in [`extract_stream`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtractMode {
@@ -24,7 +26,7 @@ pub fn extract_stream<R: BufRead, W: Write>(
     out: &mut W,
     mode: ExtractMode,
     trailing_newline: bool,
-) -> Result<(), String> {
+) -> Result<(), ExitError> {
     let first = read_first_non_empty_line(&mut reader)?;
     let Some(first_line) = first else {
         return Ok(());
@@ -35,11 +37,11 @@ pub fn extract_stream<R: BufRead, W: Write>(
     handle_sse_stream(first_line, reader, out, mode, trailing_newline)
 }
 
-fn read_first_non_empty_line<R: BufRead>(reader: &mut R) -> Result<Option<String>, String> {
+fn read_first_non_empty_line<R: BufRead>(reader: &mut R) -> Result<Option<String>, ExitError> {
     let mut line = String::new();
     loop {
         line.clear();
-        let n = reader.read_line(&mut line).map_err(|e| format!("read failed: {e}"))?;
+        let n = reader.read_line(&mut line).map_err(|e| ExitError::runtime(format!("read failed: {e}")))?;
         if n == 0 {
             return Ok(None);
         }
@@ -51,9 +53,9 @@ fn read_first_non_empty_line<R: BufRead>(reader: &mut R) -> Result<Option<String
 
 fn handle_single_json<R: BufRead, W: Write>(
     mut buf: String, mut reader: R, out: &mut W, mode: ExtractMode, trailing_newline: bool,
-) -> Result<(), String> {
-    reader.read_to_string(&mut buf).map_err(|e| format!("read failed: {e}"))?;
-    let val: Value = serde_json::from_str(&buf).map_err(|e| format!("invalid JSON: {e}"))?;
+) -> Result<(), ExitError> {
+    reader.read_to_string(&mut buf).map_err(|e| ExitError::runtime(format!("read failed: {e}")))?;
+    let val: Value = serde_json::from_str(&buf).map_err(|e| ExitError::runtime(format!("invalid JSON: {e}")))?;
     let text = match mode {
         ExtractMode::Text => extract_json_text(&val),
         ExtractMode::Thinking => extract_json_thinking(&val),
@@ -72,14 +74,14 @@ fn handle_single_json<R: BufRead, W: Write>(
 
 fn handle_sse_stream<R: BufRead, W: Write>(
     first_line: String, mut reader: R, out: &mut W, mode: ExtractMode, trailing_newline: bool,
-) -> Result<(), String> {
+) -> Result<(), ExitError> {
     let mut last_byte = None;
     let mut last_usage: Option<Value> = None;
     if !process_sse_line(&first_line, out, mode, &mut last_byte, &mut last_usage)? {
         return Ok(());
     }
     let mut line = String::new();
-    while reader.read_line(&mut line).map_err(|e| format!("read failed: {e}"))? > 0 {
+    while reader.read_line(&mut line).map_err(|e| ExitError::runtime(format!("read failed: {e}")))? > 0 {
         if !process_sse_line(&line, out, mode, &mut last_byte, &mut last_usage)? {
             return Ok(());
         }
@@ -98,10 +100,10 @@ fn handle_sse_stream<R: BufRead, W: Write>(
 
 fn process_sse_line<W: Write>(
     line: &str, out: &mut W, mode: ExtractMode, last_byte: &mut Option<u8>, last_usage: &mut Option<Value>,
-) -> Result<bool, String> {
+) -> Result<bool, ExitError> {
     let Some(payload) = line.strip_prefix("data:").map(str::trim) else { return Ok(true); };
     if payload.is_empty() || payload == "[DONE]" { return Ok(true); }
-    let val: Value = serde_json::from_str(payload).map_err(|e| format!("invalid SSE JSON: {e}"))?;
+    let val: Value = serde_json::from_str(payload).map_err(|e| ExitError::runtime(format!("invalid SSE JSON: {e}")))?;
     if mode == ExtractMode::Usage {
         if let Some(u) = extract_usage(&val) { *last_usage = Some(u); }
         return Ok(true);
@@ -120,11 +122,11 @@ fn process_sse_line<W: Write>(
     Ok(true)
 }
 
-fn write_bytes<W: Write>(out: &mut W, bytes: &[u8]) -> Result<bool, String> {
+fn write_bytes<W: Write>(out: &mut W, bytes: &[u8]) -> Result<bool, ExitError> {
     match out.write_all(bytes).and_then(|()| out.flush()) {
         Ok(()) => Ok(true),
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(false),
-        Err(e) => Err(format!("write failed: {e}")),
+        Err(e) => Err(ExitError::runtime(format!("write failed: {e}"))),
     }
 }
 

@@ -51,7 +51,7 @@ fn run() -> Result<(), (u8, String)> {
     let role = args.role.as_deref().unwrap_or("user");
     let stdin_text = read_stdin_if_piped()?;
     let (mut req, msg_text) = resolve_inputs(&args, &stdin_text)?;
-    append_message(&mut req, role, &msg_text).map_err(|m| (EXIT_USAGE, m))?;
+    append_message(&mut req, role, &msg_text)?;
     write_json(&Value::Object(req), args.pretty)
 }
 

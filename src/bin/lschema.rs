@@ -55,7 +55,7 @@ fn run() -> Result<(), (u8, String)> {
         .map_err(|e| (EXIT_USAGE, format!("invalid JSON schema '{}': {e}", path.display())))?;
     let name = args.name.unwrap_or_else(|| derive_schema_name(&path, &schema));
     let mut req = parse_or_wrap_input(&read_stdin_if_piped()?);
-    attach_json_schema(&mut req, &name, !args.no_strict, schema).map_err(|m| (EXIT_USAGE, m))?;
+    attach_json_schema(&mut req, &name, !args.no_strict, schema)?;
     write_json(&Value::Object(req), args.pretty)
 }
 
