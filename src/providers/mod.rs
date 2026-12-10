@@ -1,3 +1,15 @@
+//! Provider wire-format compilers and protocol dispatchers.
+//!
+//! Input builders (`lmsg`, `lattach`, `lschema`, `ltools`) construct a single
+//! provider-agnostic Open Responses document via [`openresponses`]. At send time,
+//! [`compile_request`] translates that document for the target [`ChatProtocol`]:
+//! - [`ChatProtocol::OpenAiResponses`] → [`openai::compile_responses`] (1:1 passthrough)
+//! - [`ChatProtocol::OpenAiChat`] → [`openai::compile_chat`] (`/v1/chat/completions`)
+//! - [`ChatProtocol::Anthropic`] → [`anthropic::compile_request`] (`/v1/messages`)
+//!
+//! Decision requests (`ldecide`) dispatch via [`build_decision_body`] to
+//! [`openai::build_decisions`] or [`jev::build_decisions`].
+
 pub mod anthropic;
 pub mod jev;
 pub mod openai;
@@ -12,19 +24,36 @@ use serde_json::{Map, Value};
 
 use crate::config::{ConfigError, EXIT_USAGE};
 
+/// Serialized provider request body and any protocol-specific HTTP headers
+/// (for example `anthropic-beta` when structured outputs are attached).
 pub struct CompiledRequest {
+    /// JSON request payload ready to POST to the provider endpoint.
     pub body: String,
+    /// Additional HTTP headers required by the compiled payload.
     pub extra_headers: Vec<(&'static str, String)>,
 }
 
+/// CLI flag overrides applied on top of an Open Responses JSON document.
 pub struct RequestOverrides {
+    /// Model ID override (`-m` / `LLMUTILS_MODEL`).
     pub model: Option<String>,
+    /// System prompt override (`-s` / `--system-file` / `LLMUTILS_SYSTEM`).
     pub system: Option<String>,
+    /// Sampling temperature override (`-t`).
     pub temperature: Option<f64>,
+    /// Max output tokens override (`--max-tokens`).
     pub max_tokens: Option<u32>,
+    /// Whether to request SSE streaming (`true` unless `--no-stream`).
     pub stream: bool,
 }
 
+/// Parse an Open Responses JSON object and compile it for `protocol`.
+///
+/// # Errors
+///
+/// Returns a [`ConfigError`] with [`EXIT_USAGE`] if `raw_json` is not a JSON
+/// object, lacks a model (both in `ov` and in the document), or contains
+/// unsupported input items/attachments for the target protocol.
 pub fn compile_request(
     protocol: ChatProtocol,
     raw_json: &str,
@@ -56,6 +85,12 @@ pub(crate) fn u32_field(src: &Map<String, Value>, key: &str) -> Option<u32> {
     src.get(key)?.as_u64().and_then(|v| u32::try_from(v).ok())
 }
 
+/// Build a `/decisions` JSON request body for `proto` (`"openai"` or `"jev"`).
+///
+/// # Errors
+///
+/// Returns `(EXIT_USAGE, msg)` for unknown providers, missing questions, or
+/// malformed `--questions` JSON, and `(EXIT_RUNTIME, msg)` on file read errors.
 pub fn build_decision_body(
     proto: &str,
     model: &str,

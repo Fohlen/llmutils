@@ -1,14 +1,25 @@
+//! Chat wire-protocol selection and simple single-turn request construction.
+
 use crate::config::{ConfigError, Provider};
 use crate::providers::{anthropic, openai};
 
+/// Wire protocol used by `lchat` when communicating with an LLM endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChatProtocol {
+    /// OpenAI Chat Completions (`POST /chat/completions`).
     OpenAiChat,
+    /// OpenAI / Open Responses (`POST /responses`).
     OpenAiResponses,
+    /// Anthropic Messages (`POST /messages`).
     Anthropic,
 }
 
 impl ChatProtocol {
+    /// Parse a CLI or env provider string (`openai-chat`, `openai-responses`, `anthropic`).
+    ///
+    /// # Errors
+    ///
+    /// Returns a usage [`ConfigError`] for unrecognized protocol names.
     pub fn parse(value: &str) -> Result<Self, ConfigError> {
         match value.trim().to_ascii_lowercase().as_str() {
             "openai" | "openai-chat" => Ok(Self::OpenAiChat),
@@ -20,6 +31,7 @@ impl ChatProtocol {
         }
     }
 
+    /// Map the chat protocol to its auth/base-URL [`Provider`] family.
     pub fn provider(self) -> Provider {
         match self {
             Self::OpenAiChat | Self::OpenAiResponses => Provider::OpenAi,
@@ -27,6 +39,7 @@ impl ChatProtocol {
         }
     }
 
+    /// Append the protocol-specific endpoint path to `base_url`.
     pub fn endpoint(self, base_url: &str) -> String {
         let path = match self {
             Self::OpenAiChat => "chat/completions",
@@ -37,6 +50,7 @@ impl ChatProtocol {
     }
 }
 
+/// Parameters for a simple single-turn `lchat` prompt (without `--request`).
 #[derive(Debug, Clone)]
 pub struct ChatRequest {
     pub model: String,
@@ -47,6 +61,7 @@ pub struct ChatRequest {
     pub stream: bool,
 }
 
+/// Serialize a single-turn [`ChatRequest`] into the JSON wire body for `protocol`.
 pub fn build_chat_body(protocol: ChatProtocol, req: &ChatRequest) -> String {
     let payload = match protocol {
         ChatProtocol::OpenAiChat => openai::build_chat(req),
