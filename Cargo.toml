@@ -80,7 +80,9 @@ serde_json = { version = "1", default-features = false, features = ["std"] }
 ureq = { version = "3", optional = true, default-features = false, features = ["rustls", "platform-verifier"] }
 
 [dev-dependencies]
+base64 = "0.22"
 httpmock = "0.7"
+proptest = "1"
 
 [lints.clippy]
 cognitive_complexity = "deny"
