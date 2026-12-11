@@ -1,0 +1,116 @@
+---
+source: tests/provider_snapshots.rs
+expression: "snapshot_payload(ChatProtocol::Gemini)"
+---
+{
+  "body": {
+    "contents": [
+      {
+        "parts": [
+          {
+            "text": "Analyze the attached chart and invoice."
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "parts": [
+          {
+            "inlineData": {
+              "data": "iVBORw0KGgo=",
+              "mimeType": "image/png"
+            }
+          },
+          {
+            "inlineData": {
+              "data": "JVBERi0x",
+              "mimeType": "application/pdf"
+            }
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "parts": [
+          {
+            "functionCall": {
+              "args": {
+                "currency": "EUR"
+              },
+              "name": "lookup_rate"
+            }
+          }
+        ],
+        "role": "model"
+      },
+      {
+        "parts": [
+          {
+            "functionResponse": {
+              "name": "call_1",
+              "response": {
+                "output": "{\"rate\":1.08}"
+              }
+            }
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "generationConfig": {
+      "maxOutputTokens": 2048,
+      "responseJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "responseMimeType": "application/json",
+      "temperature": 0.2,
+      "thinkingConfig": {
+        "includeThoughts": true,
+        "thinkingBudget": 4096
+      }
+    },
+    "systemInstruction": {
+      "parts": [
+        {
+          "text": "Be concise and return valid JSON."
+        }
+      ]
+    },
+    "tools": [
+      {
+        "functionDeclarations": [
+          {
+            "description": "Look up an FX rate",
+            "name": "lookup_rate",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "currency": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "currency"
+              ],
+              "type": "object"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "extra_headers": []
+}

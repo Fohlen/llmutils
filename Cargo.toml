@@ -82,6 +82,7 @@ ureq = { version = "3", optional = true, default-features = false, features = ["
 [dev-dependencies]
 base64 = "0.22"
 httpmock = "0.7"
+insta = { version = "1", features = ["json"] }
 proptest = "1"
 
 [lints.clippy]

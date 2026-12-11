@@ -1,0 +1,112 @@
+---
+source: tests/provider_snapshots.rs
+expression: "snapshot_payload(ChatProtocol::Anthropic)"
+---
+{
+  "body": {
+    "max_tokens": 5120,
+    "messages": [
+      {
+        "content": "Analyze the attached chart and invoice.",
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "source": {
+              "data": "iVBORw0KGgo=",
+              "media_type": "image/png",
+              "type": "base64"
+            },
+            "type": "image"
+          },
+          {
+            "source": {
+              "data": "JVBERi0x",
+              "media_type": "application/pdf",
+              "type": "base64"
+            },
+            "type": "document"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "id": "call_1",
+            "input": {
+              "currency": "EUR"
+            },
+            "name": "lookup_rate",
+            "type": "tool_use"
+          }
+        ],
+        "role": "assistant"
+      },
+      {
+        "content": [
+          {
+            "content": "{\"rate\":1.08}",
+            "tool_use_id": "call_1",
+            "type": "tool_result"
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "model": "test-model",
+    "output_config": {
+      "format": {
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "type": "string"
+            },
+            "total": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "total",
+            "currency"
+          ],
+          "type": "object"
+        },
+        "type": "json_schema"
+      }
+    },
+    "stream": true,
+    "system": "Be concise and return valid JSON.",
+    "temperature": 0.2,
+    "thinking": {
+      "budget_tokens": 4096,
+      "type": "enabled"
+    },
+    "tools": [
+      {
+        "description": "Look up an FX rate",
+        "input_schema": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "currency"
+          ],
+          "type": "object"
+        },
+        "name": "lookup_rate"
+      }
+    ]
+  },
+  "extra_headers": [
+    [
+      "anthropic-beta",
+      "structured-outputs-2025-11-13"
+    ]
+  ]
+}

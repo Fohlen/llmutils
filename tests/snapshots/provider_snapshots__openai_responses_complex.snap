@@ -1,0 +1,97 @@
+---
+source: tests/provider_snapshots.rs
+expression: "snapshot_payload(ChatProtocol::OpenAiResponses)"
+---
+{
+  "body": {
+    "input": [
+      {
+        "content": [
+          {
+            "text": "Analyze the attached chart and invoice.",
+            "type": "input_text"
+          }
+        ],
+        "role": "user",
+        "type": "message"
+      },
+      {
+        "content": [
+          {
+            "image_url": "data:image/png;base64,iVBORw0KGgo=",
+            "type": "input_image"
+          },
+          {
+            "file_data": "data:application/pdf;base64,JVBERi0x",
+            "filename": "inv.pdf",
+            "type": "input_file"
+          }
+        ],
+        "role": "user",
+        "type": "message"
+      },
+      {
+        "arguments": "{\"currency\":\"EUR\"}",
+        "call_id": "call_1",
+        "name": "lookup_rate",
+        "type": "function_call"
+      },
+      {
+        "call_id": "call_1",
+        "output": "{\"rate\":1.08}",
+        "type": "function_call_output"
+      }
+    ],
+    "instructions": "Be concise and return valid JSON.",
+    "max_output_tokens": 2048,
+    "model": "test-model",
+    "reasoning": {
+      "effort": "medium"
+    },
+    "stream": true,
+    "temperature": 0.2,
+    "text": {
+      "format": {
+        "name": "invoice_summary",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "type": "string"
+            },
+            "total": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "total",
+            "currency"
+          ],
+          "type": "object"
+        },
+        "strict": true,
+        "type": "json_schema"
+      }
+    },
+    "tools": [
+      {
+        "description": "Look up an FX rate",
+        "name": "lookup_rate",
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "currency"
+          ],
+          "type": "object"
+        },
+        "type": "function"
+      }
+    ]
+  },
+  "extra_headers": []
+}

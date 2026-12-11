@@ -1,0 +1,108 @@
+---
+source: tests/provider_snapshots.rs
+expression: "snapshot_payload(ChatProtocol::OpenAiChat)"
+---
+{
+  "body": {
+    "max_tokens": 2048,
+    "messages": [
+      {
+        "content": "Be concise and return valid JSON.",
+        "role": "system"
+      },
+      {
+        "content": "Analyze the attached chart and invoice.",
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "image_url": {
+              "url": "data:image/png;base64,iVBORw0KGgo="
+            },
+            "type": "image_url"
+          },
+          {
+            "file": {
+              "file_data": "data:application/pdf;base64,JVBERi0x",
+              "filename": "inv.pdf"
+            },
+            "type": "file"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": null,
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "function": {
+              "arguments": "{\"currency\":\"EUR\"}",
+              "name": "lookup_rate"
+            },
+            "id": "call_1",
+            "type": "function"
+          }
+        ]
+      },
+      {
+        "content": "{\"rate\":1.08}",
+        "role": "tool",
+        "tool_call_id": "call_1"
+      }
+    ],
+    "model": "test-model",
+    "reasoning_effort": "medium",
+    "response_format": {
+      "json_schema": {
+        "name": "invoice_summary",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "type": "string"
+            },
+            "total": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "total",
+            "currency"
+          ],
+          "type": "object"
+        },
+        "strict": true
+      },
+      "type": "json_schema"
+    },
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "temperature": 0.2,
+    "tools": [
+      {
+        "function": {
+          "description": "Look up an FX rate",
+          "name": "lookup_rate",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "currency": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "currency"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "function"
+      }
+    ]
+  },
+  "extra_headers": []
+}
