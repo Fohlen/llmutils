@@ -9,7 +9,7 @@ use llmutils::config::{
     resolve_optional_api_key,
 };
 use llmutils::flags::expand_env_args;
-use llmutils::http::{HttpClient, format_dry_run, provider_headers};
+use llmutils::http::{HttpClient, format_dry_run, provider_headers_with_version};
 use llmutils::providers::{
     ChatProtocol, ChatRequest, CompiledRequest, ReasoningEffort, RequestOverrides, build_chat_body,
     compile_request,
@@ -27,6 +27,7 @@ Options:
       --base-url <URL>         API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL, GEMINI_BASE_URL]
       --api-key-env <VAR>      Env var containing API key
       --api-key-file <PATH>    File containing API key [env: LLMUTILS_API_KEY_FILE]
+      --anthropic-version <V>  Anthropic API version header [default: 2023-06-01, env: ANTHROPIC_VERSION]
   -s, --system <TEXT>          System prompt [env: LLMUTILS_SYSTEM]
       --system-file <PATH>     Read system prompt from file
   -t, --temperature <FLOAT>    Sampling temperature
@@ -49,6 +50,7 @@ struct Args {
     base_url: Option<String>,
     api_key_env: Option<String>,
     api_key_file: Option<PathBuf>,
+    anthropic_version: Option<String>,
     system: Option<String>,
     system_file: Option<PathBuf>,
     temperature: Option<f64>,
@@ -98,7 +100,7 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
     let key_file = args.api_key_file.or_else(|| env_non_empty("LLMUTILS_API_KEY_FILE").map(PathBuf::from));
     let api_key = resolve_optional_api_key(provider, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = protocol.endpoint_for(&base_url, &model, !args.no_stream);
-    let mut headers = provider_headers(provider, api_key.as_deref());
+    let mut headers = provider_headers_with_version(provider, api_key.as_deref(), args.anthropic_version.as_deref());
     headers.extend(compiled.extra_headers);
     if args.dry_run {
         eprint!("{}", format_dry_run("POST", &url, &headers, Some(&compiled.body)));
@@ -204,6 +206,7 @@ fn parse_long_arg(name: &str, parser: &mut lexopt::Parser, args: &mut Args) -> R
         "base-url" => args.base_url = Some(next_str(parser)?),
         "api-key-env" => args.api_key_env = Some(next_str(parser)?),
         "api-key-file" => args.api_key_file = Some(PathBuf::from(next_str(parser)?)),
+        "anthropic-version" => args.anthropic_version = Some(next_str(parser)?),
         "system" => args.system = Some(next_str(parser)?),
         "system-file" => args.system_file = Some(PathBuf::from(next_str(parser)?)),
         "temperature" => args.temperature = Some(next_num(parser, "--temperature")?),

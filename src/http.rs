@@ -11,7 +11,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 use crate::config::{
-    ANTHROPIC_VERSION, EXIT_AUTH, EXIT_RUNTIME, EXIT_TIMEOUT, EXIT_TRANSIENT, ExitError, Provider,
+    EXIT_AUTH, EXIT_RUNTIME, EXIT_TIMEOUT, EXIT_TRANSIENT, ExitError, Provider, env_non_empty,
+    resolve_anthropic_version,
 };
 
 const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
@@ -128,8 +129,17 @@ enum AttemptErr {
     Fatal(HttpError),
 }
 
-/// Build authentication and version headers for `provider`.
+/// Build authentication and version headers for `provider`, honoring `ANTHROPIC_VERSION`.
 pub fn provider_headers(provider: Provider, api_key: Option<&str>) -> Vec<(&'static str, String)> {
+    provider_headers_with_version(provider, api_key, None)
+}
+
+/// Build authentication and version headers for `provider` with an optional explicit `anthropic-version` override.
+pub fn provider_headers_with_version(
+    provider: Provider,
+    api_key: Option<&str>,
+    anthropic_version: Option<&str>,
+) -> Vec<(&'static str, String)> {
     match provider {
         Provider::OpenAi => api_key
             .map(|k| vec![("Authorization", format!("Bearer {k}"))])
@@ -139,7 +149,8 @@ pub fn provider_headers(provider: Provider, api_key: Option<&str>) -> Vec<(&'sta
             if let Some(k) = api_key {
                 headers.push(("x-api-key", k.to_owned()));
             }
-            headers.push(("anthropic-version", ANTHROPIC_VERSION.to_owned()));
+            let version = resolve_anthropic_version(anthropic_version, env_non_empty);
+            headers.push(("anthropic-version", version));
             headers
         }
         Provider::Gemini => api_key
@@ -259,6 +270,10 @@ mod tests {
         let g_out = format_dry_run("GET", "https://generativelanguage.googleapis.com/v1beta/models", &g_headers, None);
         assert!(g_out.contains("x-goog-api-key: [REDACTED]"));
         assert!(!g_out.contains("AIza-secret"));
+
+        let custom = provider_headers_with_version(Provider::Anthropic, Some("k"), Some("2025-01-01"));
+        let custom_out = format_dry_run("GET", "https://api.anthropic.com/v1/models", &custom, None);
+        assert!(custom_out.contains("anthropic-version: 2025-01-01"));
     }
 
     #[test]

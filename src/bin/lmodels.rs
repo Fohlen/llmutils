@@ -8,7 +8,7 @@ use llmutils::config::{
     resolve_optional_api_key,
 };
 use llmutils::flags::expand_env_args;
-use llmutils::http::{HttpClient, format_dry_run, provider_headers};
+use llmutils::http::{HttpClient, format_dry_run, provider_headers_with_version};
 use llmutils::models::extract_model_ids;
 
 const HELP: &str = "\
@@ -22,6 +22,7 @@ Options:
       --base-url <URL>                    API base URL [env: LLMUTILS_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL, GEMINI_BASE_URL]
       --api-key-env <VAR>            Env var containing API key
       --api-key-file <PATH>          File containing API key [env: LLMUTILS_API_KEY_FILE]
+      --anthropic-version <V>        Anthropic API version header [default: 2023-06-01, env: ANTHROPIC_VERSION]
       --raw                          Print raw /models JSON response untouched
       --timeout <SECS>               Request timeout in seconds [default: 30, env: LLMUTILS_TIMEOUT]
       --retries <N>                  Max retries on transient errors [default: 3, env: LLMUTILS_RETRIES]
@@ -37,6 +38,7 @@ struct Args {
     base_url: Option<String>,
     api_key_env: Option<String>,
     api_key_file: Option<PathBuf>,
+    anthropic_version: Option<String>,
     raw: bool,
     timeout: Option<u64>,
     retries: Option<u32>,
@@ -82,7 +84,7 @@ fn execute(args: Args) -> Result<(), (u8, String)> {
     let key_file = args.api_key_file.or_else(|| env_non_empty("LLMUTILS_API_KEY_FILE").map(PathBuf::from));
     let api_key = resolve_optional_api_key(provider, args.api_key_env.as_deref(), key_file.as_deref(), env_non_empty).map_err(cfg_err)?;
     let url = format!("{base_url}/models");
-    let headers = provider_headers(provider, api_key.as_deref());
+    let headers = provider_headers_with_version(provider, api_key.as_deref(), args.anthropic_version.as_deref());
     if args.dry_run {
         eprint!("{}", format_dry_run("GET", &url, &headers, None));
         return Ok(());
@@ -133,6 +135,7 @@ fn parse_next_arg(parser: &mut lexopt::Parser, args: &mut Args) -> Result<Step, 
         Long("base-url") => args.base_url = Some(next_str(parser)?),
         Long("api-key-env") => args.api_key_env = Some(next_str(parser)?),
         Long("api-key-file") => args.api_key_file = Some(PathBuf::from(next_str(parser)?)),
+        Long("anthropic-version") => args.anthropic_version = Some(next_str(parser)?),
         Long("raw") => args.raw = true,
         Long("timeout") => args.timeout = Some(next_num(parser, "--timeout")?),
         Long("retries") => args.retries = Some(next_num(parser, "--retries")?),

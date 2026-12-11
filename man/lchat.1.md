@@ -31,6 +31,9 @@ Anthropic Messages, or Google Gemini endpoint and writes the raw response (SSE o
 **--api-key-env** *VAR*, **--api-key-file** *PATH*
 :   Read API key from the named env var or file (env: **LLMUTILS_API_KEY_FILE**).
 
+**--anthropic-version** *VERSION*
+:   Override the `anthropic-version` HTTP header (default: `2023-06-01`, env: **ANTHROPIC_VERSION**).
+
 **-s**, **--system** *TEXT*, **--system-file** *PATH*
 :   System prompt inline or from a file (env: **LLMUTILS_SYSTEM**).
 

@@ -131,6 +131,18 @@ impl From<ExitError> for (u8, String) {
 /// Backward-compatible alias for [`ExitError`].
 pub type ConfigError = ExitError;
 
+/// Resolve the `anthropic-version` header from CLI flag, `ANTHROPIC_VERSION` env var, or default [`ANTHROPIC_VERSION`].
+pub fn resolve_anthropic_version(
+    cli: Option<&str>,
+    get_env: impl Fn(&str) -> Option<String>,
+) -> String {
+    cli.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .or_else(|| get_env("ANTHROPIC_VERSION"))
+        .unwrap_or_else(|| ANTHROPIC_VERSION.to_owned())
+}
+
 /// Read an environment variable, returning `None` if unset or whitespace-only.
 pub fn env_non_empty(name: &str) -> Option<String> {
     std::env::var(name)

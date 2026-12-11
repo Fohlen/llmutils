@@ -31,6 +31,9 @@ response untouched so it can be piped into **lflags**(1) or **jq**(1).
 **--api-key-file** *PATH*
 :   Read the API key from a file.
 
+**--anthropic-version** *VERSION*
+:   Override the `anthropic-version` HTTP header (default: `2023-06-01`, env: **ANTHROPIC_VERSION**).
+
 **--raw**
 :   Print the raw **/models** JSON response untouched.
 
