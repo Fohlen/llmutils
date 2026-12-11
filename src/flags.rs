@@ -165,8 +165,30 @@ fn split_flag_line(line: &str) -> Option<(&str, &str)> {
 }
 
 fn unquote(s: &str) -> String {
-    let quoted = (s.starts_with('"') && s.ends_with('"')) || (s.starts_with('\'') && s.ends_with('\''));
-    if quoted && s.len() >= 2 { s[1..s.len() - 1].to_owned() } else { s.to_owned() }
+    if s.len() >= 2 && s.starts_with('\'') && s.ends_with('\'') {
+        return s[1..s.len() - 1].to_owned();
+    }
+    if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
+        return unescape_double_quoted(&s[1..s.len() - 1]);
+    }
+    s.to_owned()
+}
+
+fn unescape_double_quoted(inner: &str) -> String {
+    let mut out = String::with_capacity(inner.len());
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some(next @ ('"' | '\\')) => out.push(next),
+            Some(other) => { out.push('\\'); out.push(other); }
+            None => out.push('\\'),
+        }
+    }
+    out
 }
 
 fn first_u64(v: &Value, ptrs: &[&str]) -> Option<u64> {
