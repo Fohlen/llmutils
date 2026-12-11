@@ -45,9 +45,8 @@ pub(crate) fn for_each_sse_event<R: BufRead, F>(
 where
     F: FnMut(Value) -> Result<bool, ExitError>,
 {
-    if let Some(val) = parse_sse_data(&first)?
-        && !on_event(val)?
-    {
+    let mut data_buf = String::new();
+    if !feed_sse_line(&first, &mut data_buf, &mut on_event)? {
         return Ok(());
     }
     let mut line = String::new();
@@ -56,24 +55,81 @@ where
         .map_err(|e| ExitError::runtime(format!("read failed: {e}")))?
         > 0
     {
-        if let Some(val) = parse_sse_data(&line)?
-            && !on_event(val)?
-        {
+        if !feed_sse_line(&line, &mut data_buf, &mut on_event)? {
             return Ok(());
         }
         line.clear();
     }
+    flush_sse_event(&mut data_buf, &mut on_event)?;
     Ok(())
 }
 
-fn parse_sse_data(line: &str) -> Result<Option<Value>, ExitError> {
-    let Some(payload) = line.strip_prefix("data:").map(str::trim) else {
-        return Ok(None);
-    };
-    if payload.is_empty() || payload == "[DONE]" {
-        return Ok(None);
+fn feed_sse_line<F>(line: &str, data_buf: &mut String, on_event: &mut F) -> Result<bool, ExitError>
+where
+    F: FnMut(Value) -> Result<bool, ExitError>,
+{
+    let trimmed_end = line.trim_end_matches(['\r', '\n']);
+    if trimmed_end.is_empty() {
+        return flush_sse_event(data_buf, on_event);
     }
-    serde_json::from_str(payload)
-        .map(Some)
-        .map_err(|e| ExitError::runtime(format!("invalid SSE JSON: {e}")))
+    if let Some(rest) = trimmed_end.strip_prefix("data:") {
+        let payload = rest.strip_prefix(' ').unwrap_or(rest);
+        if !data_buf.is_empty() {
+            data_buf.push('\n');
+        }
+        data_buf.push_str(payload);
+    }
+    Ok(true)
+}
+
+fn flush_sse_event<F>(data_buf: &mut String, on_event: &mut F) -> Result<bool, ExitError>
+where
+    F: FnMut(Value) -> Result<bool, ExitError>,
+{
+    let payload = data_buf.trim();
+    if payload.is_empty() || payload == "[DONE]" {
+        data_buf.clear();
+        return Ok(true);
+    }
+    let val: Value = serde_json::from_str(payload)
+        .map_err(|e| ExitError::runtime(format!("invalid SSE JSON: {e}")))?;
+    data_buf.clear();
+    on_event(val)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use crate::calls::extract_calls;
+    use crate::extract::{ExtractMode, extract_stream};
+    use crate::meta::extract_meta;
+
+    #[test]
+    fn handles_no_space_and_multiline_sse_data_across_extract_meta_calls() {
+        // Mixes `data:{...}` (no space after colon) and multi-line `data:` JSON split across lines.
+        let sse = concat!(
+            ": keep-alive comment\n",
+            "data:{\"id\":\"chatcmpl-ml\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"content\":\"Hi \"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":\n",
+            "data: {\"content\":\"there\",\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"ping\",\"arguments\":\"{\\\"x\\\":1}\"}}]},\n",
+            "data: \"finish_reason\":\"tool_calls\"}]}\n\n",
+            "data:[DONE]\n\n",
+        );
+
+        let mut text = Vec::new();
+        extract_stream(Cursor::new(sse), &mut text, ExtractMode::Text, false).unwrap();
+        assert_eq!(String::from_utf8(text).unwrap(), "Hi there");
+
+        let meta = extract_meta(Cursor::new(sse)).unwrap();
+        assert_eq!(meta["id"], "chatcmpl-ml");
+        assert_eq!(meta["model"], "gpt-4o");
+        assert_eq!(meta["finish_reason"], "tool_calls");
+
+        let calls = extract_calls(Cursor::new(sse)).unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].call_id, "c1");
+        assert_eq!(calls[0].name, "ping");
+        assert_eq!(calls[0].arguments["x"], 1);
+    }
 }
