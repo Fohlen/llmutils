@@ -3,7 +3,7 @@
 //! Opens each file once, verifies it is a regular file, and enforces `max_bytes`
 //! via [`std::io::Read::take`] to prevent TOCTOU races and unbounded memory growth.
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
@@ -39,6 +39,10 @@ pub fn file_to_content_part(path: &Path, max_bytes: u64) -> Result<Value, ExitEr
 }
 
 fn read_capped_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ExitError> {
+    let pre = fs::metadata(path).map_err(|e| ExitError::runtime(format!("failed opening '{}': {e}", path.display())))?;
+    if !pre.is_file() {
+        return Err(ExitError::runtime(format!("'{}' is not a regular file", path.display())));
+    }
     let file = File::open(path).map_err(|e| ExitError::runtime(format!("failed opening '{}': {e}", path.display())))?;
     let meta = file.metadata().map_err(|e| ExitError::runtime(format!("failed reading metadata '{}': {e}", path.display())))?;
     if !meta.is_file() {
@@ -111,5 +115,35 @@ mod tests {
         assert_eq!(detect_image_mime(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
         assert_eq!(detect_image_mime(b"RIFF\x00\x00\x00\x00WEBP"), Some("image/webp"));
         assert_eq!(detect_image_mime(b"plain text"), None);
+    }
+
+    #[test]
+    fn rejects_directory_fifo_and_enforces_exact_max_bytes() {
+        let dir = std::env::temp_dir().join(format!("llmutils_attach_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let dir_err = file_to_content_part(&dir, 64).unwrap_err();
+        assert!(dir_err.message.contains("not a regular file"), "got: {dir_err}");
+
+        #[cfg(unix)]
+        {
+            let fifo = dir.join("pipe.fifo");
+            let status = std::process::Command::new("mkfifo").arg(&fifo).status().unwrap();
+            assert!(status.success(), "mkfifo failed");
+            let fifo_err = file_to_content_part(&fifo, 64).unwrap_err();
+            assert!(fifo_err.message.contains("not a regular file"), "got: {fifo_err}");
+        }
+
+        let exact = dir.join("exact.txt");
+        fs::write(&exact, "a".repeat(64)).unwrap();
+        assert!(file_to_content_part(&exact, 64).is_ok());
+
+        let over = dir.join("over.txt");
+        fs::write(&over, "a".repeat(65)).unwrap();
+        let over_err = file_to_content_part(&over, 64).unwrap_err();
+        assert!(over_err.message.contains("exceeds 64 byte limit"), "got: {over_err}");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
