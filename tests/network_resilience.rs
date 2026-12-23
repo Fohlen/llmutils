@@ -53,7 +53,7 @@ fn on_ramp_concurrency_throttling_with_httpmock() {
 
     let server = MockServer::start();
     let throttle_mock = server.mock(|when, then| {
-        when.method(POST).path("/v1/chat/completions").matches(|_| {
+        when.method(POST).path("/v1/chat/completions").is_true(|_| {
             let mut q = WINDOW.get().unwrap().lock().unwrap();
             let now = Instant::now();
             while q.front().is_some_and(|t| now.duration_since(*t) > Duration::from_millis(120)) {
@@ -83,8 +83,8 @@ fn on_ramp_concurrency_throttling_with_httpmock() {
     thread::sleep(Duration::from_millis(140));
     run_wave(&base_url, 16, 3); // Exceeds 10-req/120ms cap -> triggers 429s + recovery
 
-    assert!(throttle_mock.hits() >= 6, "expected >= 6 throttled 429s on ramp peak, got {}", throttle_mock.hits());
-    ok_mock.assert_hits(28);
+    assert!(throttle_mock.calls() >= 6, "expected >= 6 throttled 429s on ramp peak, got {}", throttle_mock.calls());
+    ok_mock.assert_calls(28);
 }
 
 fn drain_request(stream: &mut TcpStream) {

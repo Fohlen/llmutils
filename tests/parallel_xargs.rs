@@ -57,7 +57,7 @@ fn xargs_p16_500_jsonl_events_with_shared_flags_and_429_retries() {
     let rl_mock = server.mock(|when, then| {
         when.method(POST)
             .path("/v1/chat/completions")
-            .matches(|_| CALLS.fetch_add(1, Ordering::Relaxed).is_multiple_of(5));
+            .is_true(|_| CALLS.fetch_add(1, Ordering::Relaxed).is_multiple_of(5));
         then.status(429).header("retry-after", "0").body("rate limited");
     });
     let ok_mock = server.mock(|when, then| {
@@ -82,8 +82,8 @@ fn xargs_p16_500_jsonl_events_with_shared_flags_and_429_retries() {
 
     assert_eq!(out.status.code(), Some(0), "xargs stderr: {}", String::from_utf8_lossy(&out.stderr));
     assert!(out.stderr.is_empty(), "unexpected stderr: {}", String::from_utf8_lossy(&out.stderr));
-    assert!(rl_mock.hits() >= 100, "expected >= 100 429 retries, got {}", rl_mock.hits());
-    ok_mock.assert_hits(500);
+    assert!(rl_mock.calls() >= 100, "expected >= 100 429 retries, got {}", rl_mock.calls());
+    ok_mock.assert_calls(500);
 }
 
 #[test]
@@ -92,10 +92,9 @@ fn embeds_1000_jsonl_lines_and_fans_out_ldecide_with_xargs_p16() {
     let server = MockServer::start();
 
     let embed_mock = server.mock(|when, then| {
-        when.method(POST).path("/v1/embeddings").matches(|req| {
-            req.body
-                .as_ref()
-                .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+        when.method(POST).path("/v1/embeddings").is_true(|req| {
+            serde_json::from_slice::<serde_json::Value>(req.body().as_ref())
+                .ok()
                 .and_then(|v| v["input"].as_array().map(Vec::len))
                 == Some(1000)
         });
@@ -126,7 +125,7 @@ fn embeds_1000_jsonl_lines_and_fans_out_ldecide_with_xargs_p16() {
     let embed_out = embed.wait_with_output().unwrap();
     writer.join().unwrap().unwrap();
     assert_eq!(embed_out.status.code(), Some(0), "lembed stderr: {}", String::from_utf8_lossy(&embed_out.stderr));
-    embed_mock.assert_hits(1);
+    embed_mock.assert_calls(1);
 
     let decide_out = run_xargs_p16(
         &all_lines[..200],
@@ -140,5 +139,5 @@ fn embeds_1000_jsonl_lines_and_fans_out_ldecide_with_xargs_p16() {
     );
     assert_eq!(decide_out.status.code(), Some(0), "ldecide stderr: {}", String::from_utf8_lossy(&decide_out.stderr));
     assert!(decide_out.stderr.is_empty(), "unexpected stderr: {}", String::from_utf8_lossy(&decide_out.stderr));
-    decide_mock.assert_hits(200);
+    decide_mock.assert_calls(200);
 }

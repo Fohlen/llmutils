@@ -23,14 +23,14 @@ fn sends_predicate_choice_score_and_questions_file() {
         when.method(POST)
             .path("/v1/decisions")
             .header("authorization", "Bearer sk-dec")
-            .body_contains("\"model\":\"gpt-6-luna\"")
-            .body_contains("\"type\":\"predicate\"")
-            .body_contains("\"choices\":[\"billing\",\"tech\",\"returns\"]")
-            .body_contains("\"levels\":[\"low\",\"medium\",\"high\"]");
+            .body_includes("\"model\":\"gpt-6-luna\"")
+            .body_includes("\"type\":\"predicate\"")
+            .body_includes("\"choices\":[\"billing\",\"tech\",\"returns\"]")
+            .body_includes("\"levels\":[\"low\",\"medium\",\"high\"]");
         then.status(200).header("content-type", "application/json").body_from_file(testdata("decide/decision_response.json"));
     });
     let m_file = server.mock(|when, then| {
-        when.method(POST).path("/file/decisions").body_contains("\"name\":\"damaged\"");
+        when.method(POST).path("/file/decisions").body_includes("\"name\":\"damaged\"");
         then.status(200).header("content-type", "application/json").body_from_file(testdata("decide/decision_response.json"));
     });
 
@@ -58,8 +58,8 @@ fn sends_predicate_choice_score_and_questions_file() {
         .unwrap();
     assert_eq!(from_file.status.code(), Some(0));
 
-    m_cli.assert_hits(1);
-    m_file.assert_hits(1);
+    m_cli.assert_calls(1);
+    m_file.assert_calls(1);
 }
 
 #[test]

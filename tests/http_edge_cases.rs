@@ -39,7 +39,7 @@ fn timeout_returns_exit_code_5_without_hanging() {
         .output()
         .unwrap();
 
-    mock.assert_hits(1);
+    mock.assert_calls(1);
     assert_eq!(out.status.code(), Some(5), "stderr: {}", String::from_utf8_lossy(&out.stderr));
 }
 
@@ -61,7 +61,7 @@ fn exhausts_retries_on_529_and_exits_4() {
         .output()
         .unwrap();
 
-    mock.assert_hits(2);
+    mock.assert_calls(2);
     assert_eq!(out.status.code(), Some(4));
 }
 
@@ -83,7 +83,7 @@ fn fails_fast_on_400_403_404_422_and_preserves_long_error_body() {
             .output()
             .unwrap();
 
-        mock.assert_hits(1);
+        mock.assert_calls(1);
         assert_eq!(out.status.code(), Some(expected_code), "status {status}");
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(stderr.len() > 350, "error body was truncated too early: {}", stderr.len());

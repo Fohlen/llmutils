@@ -25,8 +25,8 @@ fn streams_openai_chat_and_combines_stdin_with_args() {
         when.method(POST)
             .path("/v1/chat/completions")
             .header("authorization", "Bearer sk-chat")
-            .body_contains("diff line\\n\\nsummarize")
-            .body_contains("\"include_usage\":true");
+            .body_includes("diff line\\n\\nsummarize")
+            .body_includes("\"include_usage\":true");
         then.status(200).header("content-type", "text/event-stream").body_from_file(testdata("chat/openai_chat_stream.sse"));
     });
 
@@ -41,7 +41,7 @@ fn streams_openai_chat_and_combines_stdin_with_args() {
     child.stdin.take().unwrap().write_all(b"diff line").unwrap();
     let out = child.wait_with_output().unwrap();
 
-    mock.assert_hits(1);
+    mock.assert_calls(1);
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&out.stdout), fs::read_to_string(testdata("chat/openai_chat_stream.sse")).unwrap());
 }
@@ -50,7 +50,7 @@ fn streams_openai_chat_and_combines_stdin_with_args() {
 fn supports_no_stream_responses_and_anthropic_passthrough() {
     let server = MockServer::start();
     let m_chat = server.mock(|when, then| {
-        when.method(POST).path("/v1/chat/completions").body_contains("\"stream\":false");
+        when.method(POST).path("/v1/chat/completions").body_includes("\"stream\":false");
         then.status(200).header("content-type", "application/json").body_from_file(testdata("chat/openai_chat.json"));
     });
     let m_resp = server.mock(|when, then| {
@@ -75,9 +75,9 @@ fn supports_no_stream_responses_and_anthropic_passthrough() {
     assert_eq!(o3.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&o3.stdout), fs::read_to_string(testdata("chat/anthropic_messages_stream.sse")).unwrap());
 
-    m_chat.assert_hits(1);
-    m_resp.assert_hits(1);
-    m_ant.assert_hits(1);
+    m_chat.assert_calls(1);
+    m_resp.assert_calls(1);
+    m_ant.assert_calls(1);
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn retries_429_and_enforces_dry_run_and_exit_codes() {
     RL_HIT.store(0, Ordering::SeqCst);
     let server = MockServer::start();
     let m429 = server.mock(|when, then| {
-        when.method(POST).path("/retry/chat/completions").matches(|_| RL_HIT.fetch_add(1, Ordering::SeqCst) == 0);
+        when.method(POST).path("/retry/chat/completions").is_true(|_| RL_HIT.fetch_add(1, Ordering::SeqCst) == 0);
         then.status(429).header("Retry-After", "0").body("slow");
     });
     let m200 = server.mock(|when, then| {
@@ -101,12 +101,12 @@ fn retries_429_and_enforces_dry_run_and_exit_codes() {
     let retried = lchat_cmd().args(["-m", "gpt-4o-mini", "--base-url", &server.url("/retry"), "--no-stream", "--retries", "2", "hi"]).stdin(Stdio::null()).output().unwrap();
     assert_eq!(retried.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&retried.stdout), fs::read_to_string(testdata("chat/openai_chat.json")).unwrap());
-    m429.assert_hits(1);
-    m200.assert_hits(1);
+    m429.assert_calls(1);
+    m200.assert_calls(1);
 
     let auth_err = lchat_cmd().args(["-m", "gpt-4o-mini", "--base-url", &server.url("/auth"), "--retries", "2", "hi"]).stdin(Stdio::null()).output().unwrap();
     assert_eq!(auth_err.status.code(), Some(3));
-    m401.assert_hits(1);
+    m401.assert_calls(1);
 
     let dry = lchat_cmd().args(["-m", "gpt-4o-mini", "--dry-run", "hi"]).env("OPENAI_API_KEY", "sk-hide").stdin(Stdio::null()).output().unwrap();
     assert_eq!(dry.status.code(), Some(0));
@@ -125,15 +125,15 @@ fn pipes_lschema_into_lchat_request_across_all_protocols() {
 
     let server = MockServer::start();
     let m_chat = server.mock(|when, then| {
-        when.method(POST).path("/v1/chat/completions").body_contains("\"response_format\"").body_contains("\"json_schema\"");
+        when.method(POST).path("/v1/chat/completions").body_includes("\"response_format\"").body_includes("\"json_schema\"");
         then.status(200).header("content-type", "application/json").body_from_file(testdata("chat/openai_chat.json"));
     });
     let m_resp = server.mock(|when, then| {
-        when.method(POST).path("/v1/responses").body_contains("\"store\":false").body_contains("\"name\":\"person\"");
+        when.method(POST).path("/v1/responses").body_includes("\"store\":false").body_includes("\"name\":\"person\"");
         then.status(200).header("content-type", "text/event-stream").body_from_file(testdata("chat/openai_responses_stream.sse"));
     });
     let m_ant = server.mock(|when, then| {
-        when.method(POST).path("/v1/messages").header("anthropic-beta", "structured-outputs-2025-11-13").body_contains("\"output_config\"");
+        when.method(POST).path("/v1/messages").header("anthropic-beta", "structured-outputs-2025-11-13").body_includes("\"output_config\"");
         then.status(200).header("content-type", "text/event-stream").body_from_file(testdata("chat/anthropic_messages_stream.sse"));
     });
 
@@ -148,7 +148,7 @@ fn pipes_lschema_into_lchat_request_across_all_protocols() {
         assert_eq!(child.wait_with_output().unwrap().status.code(), Some(0));
     }
 
-    m_chat.assert_hits(1);
-    m_resp.assert_hits(1);
-    m_ant.assert_hits(1);
+    m_chat.assert_calls(1);
+    m_resp.assert_calls(1);
+    m_ant.assert_calls(1);
 }

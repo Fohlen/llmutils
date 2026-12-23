@@ -54,8 +54,8 @@ fn embeds_single_and_batch_lines_with_raw_passthrough() {
     batch_child.stdin.take().unwrap().write_all(b"first line\n\nsecond line\n").unwrap();
     assert_eq!(batch_child.wait_with_output().unwrap().status.code(), Some(0));
 
-    m_single.assert_hits(1);
-    m_batch.assert_hits(1);
+    m_single.assert_calls(1);
+    m_batch.assert_calls(1);
 }
 
 #[test]

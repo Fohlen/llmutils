@@ -91,15 +91,15 @@ fn pipes_entire_rs_codebase_concurrently_across_transports() {
     let schema = fixture("examples/schemas/rust_review.schema.json");
 
     let chat_mock = server.mock(|when, then| {
-        when.method(POST).path("/v1/chat/completions").matches(|req| req.body.as_ref().is_some_and(|b| b.len() > 150_000));
+        when.method(POST).path("/v1/chat/completions").is_true(|req| req.body().as_ref().len() > 150_000);
         then.status(200).header("content-type", "application/json").body_from_file(fixture("tests/testdata/chat/openai_chat.json"));
     });
     let embed_mock = server.mock(|when, then| {
-        when.method(POST).path("/v1/embeddings").matches(|req| req.body.as_ref().is_some_and(|b| b.len() > 150_000));
+        when.method(POST).path("/v1/embeddings").is_true(|req| req.body().as_ref().len() > 150_000);
         then.status(200).header("content-type", "application/json").body_from_file(fixture("tests/testdata/embed/openai_embed.json"));
     });
     let decide_mock = server.mock(|when, then| {
-        when.method(POST).path("/v1/decisions").matches(|req| req.body.as_ref().is_some_and(|b| b.len() > 150_000));
+        when.method(POST).path("/v1/decisions").is_true(|req| req.body().as_ref().len() > 150_000);
         then.status(200).header("content-type", "application/json").body_from_file(fixture("tests/testdata/decide/decision_response.json"));
     });
 
@@ -129,9 +129,9 @@ fn pipes_entire_rs_codebase_concurrently_across_transports() {
     for h in handles {
         h.join().unwrap();
     }
-    chat_mock.assert_hits(3);
-    embed_mock.assert_hits(3);
-    decide_mock.assert_hits(2);
+    chat_mock.assert_calls(3);
+    embed_mock.assert_calls(3);
+    decide_mock.assert_calls(2);
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn pipes_multi_megabyte_codebase_concurrently_without_truncation() {
     let mock = server.mock(|when, then| {
         when.method(POST)
             .path("/v1/chat/completions")
-            .matches(|req| req.body.as_ref().is_some_and(|b| b.len() > 2_000_000));
+            .is_true(|req| req.body().as_ref().len() > 2_000_000);
         then.status(200)
             .header("content-type", "application/json")
             .body_from_file(root.join("tests/testdata/chat/openai_chat.json").to_str().unwrap());
@@ -176,5 +176,5 @@ fn pipes_multi_megabyte_codebase_concurrently_without_truncation() {
     for h in handles {
         h.join().unwrap();
     }
-    mock.assert_hits(4);
+    mock.assert_calls(4);
 }

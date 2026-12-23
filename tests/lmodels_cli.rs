@@ -31,7 +31,7 @@ fn lists_openai_models_and_supports_openai_base_url() {
         .output()
         .unwrap();
 
-    mock.assert_hits(1);
+    mock.assert_calls(1);
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "gpt-4o\ngpt-4o-mini\n");
 }
@@ -53,7 +53,7 @@ fn lists_anthropic_models_and_raw_passthrough() {
         .output()
         .unwrap();
 
-    mock.assert_hits(1);
+    mock.assert_calls(1);
     assert_eq!(out.status.code(), Some(0));
     let expected = fs::read_to_string(testdata("models/anthropic.json")).unwrap();
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), expected.trim());
@@ -65,7 +65,7 @@ fn retries_transient_503_and_respects_retry_after() {
     FIRST_HIT.store(0, Ordering::SeqCst);
     let server = MockServer::start();
     let m503 = server.mock(|when, then| {
-        when.method(GET).path("/v1/models").matches(|_| FIRST_HIT.fetch_add(1, Ordering::SeqCst) == 0);
+        when.method(GET).path("/v1/models").is_true(|_| FIRST_HIT.fetch_add(1, Ordering::SeqCst) == 0);
         then.status(503).header("Retry-After", "0").body("busy");
     });
     let m200 = server.mock(|when, then| {
@@ -79,8 +79,8 @@ fn retries_transient_503_and_respects_retry_after() {
         .output()
         .unwrap();
 
-    m503.assert_hits(1);
-    m200.assert_hits(1);
+    m503.assert_calls(1);
+    m200.assert_calls(1);
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "llama3.2\n");
 }
@@ -98,7 +98,7 @@ fn fails_fast_on_401_and_redacts_dry_run() {
         .env("OPENAI_API_KEY", "sk-bad")
         .output()
         .unwrap();
-    mock.assert_hits(1);
+    mock.assert_calls(1);
     assert_eq!(out.status.code(), Some(3));
 
     let dry = lmodels_cmd().args(["--dry-run"]).env("OPENAI_API_KEY", "sk-super-secret").output().unwrap();
@@ -120,7 +120,7 @@ fn exits_with_usage_and_auth_codes_and_allows_public_models() {
     });
 
     let ok = lmodels_cmd().args(["--base-url", &server.url("/v1")]).output().unwrap();
-    mock.assert_hits(1);
+    mock.assert_calls(1);
     assert_eq!(ok.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&ok.stdout), "public-model\n");
 }
